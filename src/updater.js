@@ -144,6 +144,7 @@ async function checkGitHub({ owner, repo, platform, current, channel = 'stable',
 
   // sha512 不在 API 里，去 release 附带的 latest.yml / latest-mac.yml 拿
   let sha512 = '';
+  let sha256 = '';
   let size = asset.size || 0;
   try {
     const yml = platform === 'win32' ? 'latest.yml' : 'latest-mac.yml';
@@ -153,6 +154,10 @@ async function checkGitHub({ owner, repo, platform, current, channel = 'stable',
       if (hit) { sha512 = hit.sha512 || ''; if (hit.size) size = hit.size; }
     }
   } catch (_) { /* 拿不到就不校验，下载照样能走 */ }
+
+  // 回国网络下 github.com → objects.githubusercontent.com 那段经常断，yml 抓不到就退回 API 的 sha256 摘要
+  const dig = String(asset.digest || '');
+  if (!sha512 && /^sha256:[0-9a-f]{64}$/i.test(dig)) sha256 = dig.slice(7).toLowerCase();
 
   const hasUpdate = compareVer(version, current) > 0;
   return {
@@ -164,6 +169,7 @@ async function checkGitHub({ owner, repo, platform, current, channel = 'stable',
     notes: String(rel.body || ''),
     url: asset.browser_download_url,
     sha512,
+    sha256,
     size,
     pubDate: String(rel.published_at || ''),
     source: api,
@@ -252,11 +258,24 @@ async function download({ url, dir, onProgress, fetchImpl = fetch }) {
   return { file, size: buf.length, sha512: crypto.createHash('sha512').update(buf).digest('base64') };
 }
 
-function verify(file, expectedSha512) {
-  if (!expectedSha512) return { ok: true, skipped: true };
+/**
+ * 校验安装包
+ * expected 可以是 base64 的 sha512 字符串（electron-builder 的 yml 里那种），
+ * 也可以是 { sha512, sha256 }（GitHub API 的 digest 兜底给的十六进制 sha256）。
+ * 两头都没有就跳过（老版本 or 网络太差），不拦下载。
+ */
+function verify(file, expected) {
+  const exp = expected && typeof expected === 'object' ? expected : { sha512: expected };
+  const want512 = String(exp.sha512 || '');
+  const want256 = String(exp.sha256 || '').toLowerCase();
+  if (!want512 && !want256) return { ok: true, skipped: true };
   const buf = fs.readFileSync(file);
+  if (!want512) {
+    const got = crypto.createHash('sha256').update(buf).digest('hex');
+    return { ok: got === want256, alg: 'sha256', got, expected: want256 };
+  }
   const got = crypto.createHash('sha512').update(buf).digest('base64');
-  return { ok: got === expectedSha512, got, expected: expectedSha512 };
+  return { ok: got === want512, alg: 'sha512', got, expected: want512 };
 }
 
 /* ── 安装 ─────────────────────────────────────────── */
@@ -300,7 +319,11 @@ function createManager({ current, platform, getSetting, downloadDir, hooks = {},
     forced: false,
     message: '',
     checkedAt: 0,
+    lastUrl: '',
   };
+
+  // 这次 check 拿到的校验信息，下载完拿来比对
+  let lastVerify = { sha512: '', sha256: '' };
 
   async function runCheck() {
     st.phase = 'checking';
@@ -321,6 +344,8 @@ function createManager({ current, platform, getSetting, downloadDir, hooks = {},
     st.latest = r.latest;
     st.notes = r.notes;
     st.forced = r.forced;
+    st.lastUrl = r.url || '';
+    lastVerify = { sha512: r.sha512 || '', sha256: r.sha256 || '' };
     st.phase = r.hasUpdate ? 'available' : 'uptodate';
     st.message = r.hasUpdate ? `发现新版本 ${r.latest}` : '已是最新版本';
     if (r.hasUpdate && getSetting('update.autoDownload', false)) {
@@ -341,7 +366,9 @@ function createManager({ current, platform, getSetting, downloadDir, hooks = {},
         fetchImpl,
       });
       st.file = out.file;
-      const v = verify(out.file, getSetting('update.lastSha512', ''));
+      const saved = getSetting('update.lastSha512', '');
+      const expect = lastVerify.sha512 || lastVerify.sha256 ? lastVerify : saved;
+      const v = verify(out.file, expect);
       if (!v.ok) {
         st.phase = 'error';
         st.message = '安装包校验失败，已中止';

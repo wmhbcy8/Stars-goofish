@@ -353,7 +353,7 @@ tools/smoke-update.mjs  更新端到端（本地模拟 CDN，含 sha512 校验�
 ## 测试
 
 ```bash
-npm test      # 47 条：识别 / 报价 / 越界 / 红线 / 挂单冲突 / 大盘 / 更新(含 GitHub 模式) / 调度 / 推送 / 网页版 / 调用契约
+npm test      # 50 条：识别 / 报价 / 越界 / 红线 / 挂单冲突 / 大盘 / 更新(含 GitHub 模式) / 调度 / 推送 / 网页版 / 调用契约
 npm run smoke # 需先 npm run dev 另开一个窗口
 ```
 
@@ -480,7 +480,11 @@ https://github.com/wmhbcy8/Stars-goofish
 认到 GitHub 就走 `checkGitHub()`：先打 `api.github.com`（stable 取 `releases/latest`，
 beta 取最近 10 个取最新），按当前平台挑包（win 找 `.exe`，mac 按 `process.arch` 找
 `arm64.dmg` / `x64.dmg`），再去 Release 的 `latest-mac.yml` / `latest.yml` 里抠 `sha512` 和
-`size` 做校验——所以**包和 yml 必须一起挂在 Release 上**，两边对不上就退化成不校验。
+`size` 做校验——所以**包和 yml 必须一起挂在 Release 上**。
+
+国内网络下 yml 那段经常抓不下来（github.com 会 302 到 objects.githubusercontent.com），
+这时自动退回用 API 返回的 `digest`（sha256）校验，再拿不到就只校大小、不校哈希；
+下载完在 `verify()` 里比对，对不上直接报「安装包校验失败，已中止」。
 
 发版流程：
 

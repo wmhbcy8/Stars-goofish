@@ -7,8 +7,12 @@
 
 const assert = require('node:assert');
 const test = require('node:test');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
-const { githubTarget, pickAsset, ymlFile, checkGitHub, check } = require('../src/updater');
+const { githubTarget, pickAsset, ymlFile, checkGitHub, check, verify, createManager } = require('../src/updater');
 const { mergeYml, parseYml } = require('../tools/merge-latest.cjs');
 
 const LATEST_YML = `version: 0.15.0
@@ -181,4 +185,108 @@ test('merge-latest：同一个 url 只留一条，喂空数据不炸', () => {
   assert.strictEqual(parseYml(out).files.length, 1);
   assert.strictEqual(mergeYml([]), '');
   assert.strictEqual(mergeYml(['这不是 yml']), '');
+});
+
+test('checkGitHub：yml 抓不到时退回 API 的 sha256 digest', async () => {
+  const sha = 'a'.repeat(64);
+  const rel = { ...RELEASE, assets: RELEASE.assets.map((a) => ({ ...a })) };
+  rel.assets[0].digest = `sha256:${sha}`;
+  // 只挂 API 路由，yml 一律 404 —— 模拟 github.com 二级域名连不上
+  const r = await checkGitHub({ owner: 'o', repo: 'r', platform: 'darwin', current: '0.14.0', fetchImpl: fakeFetch({ '/releases/latest': rel }) });
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.sha512, '');
+  assert.strictEqual(r.sha256, sha);
+  assert.strictEqual(r.size, 100, 'yml 没拿到就用 asset.size');
+});
+
+test('verify：sha512(base64) / sha256(hex) 都能验，都没有就跳过', () => {
+  const file = path.join(os.tmpdir(), `upd-verify-${process.pid}.bin`);
+  fs.writeFileSync(file, 'hello');
+  const s512 = crypto.createHash('sha512').update('hello').digest('base64');
+  const s256 = crypto.createHash('sha256').update('hello').digest('hex');
+  try {
+    assert.strictEqual(verify(file, { sha512: s512 }).ok, true);
+    assert.strictEqual(verify(file, s512).ok, true, '老调用方直接传字符串');
+    assert.strictEqual(verify(file, { sha256: s256 }).ok, true);
+    assert.strictEqual(verify(file, { sha256: 'b'.repeat(64) }).ok, false);
+    assert.strictEqual(verify(file, { sha512: 'AAAA' }).ok, false);
+    const skip = verify(file, '');
+    assert.strictEqual(skip.ok, true);
+    assert.strictEqual(skip.skipped, true);
+  } finally {
+    fs.unlinkSync(file);
+  }
+});
+
+/** 造一个能喂给 download() 的流式响应 */
+function fakeFileFetch(buf, digest) {
+  const rel = {
+    tag_name: 'v0.15.0',
+    body: '修好了自动更新',
+    assets: [{
+      name: 'Stars-goofish-0.15.0-arm64.dmg',
+      size: buf.length,
+      browser_download_url: 'https://example.test/Stars-goofish-0.15.0-arm64.dmg',
+      digest,
+    }],
+  };
+  return async (url) => {
+    const u = String(url);
+    if (u.includes('/releases/latest')) {
+      return { ok: true, status: 200, json: async () => rel, text: async () => JSON.stringify(rel) };
+    }
+    if (u.endsWith('.dmg')) {
+      let off = 0;
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: (k) => (String(k).toLowerCase() === 'content-length' ? String(buf.length) : null) },
+        body: {
+          getReader: () => ({
+            read: async () => {
+              if (off >= buf.length) return { done: true, value: undefined };
+              const part = new Uint8Array(buf.subarray(off, off + 9));
+              off += 9;
+              return { done: false, value: part };
+            },
+          }),
+        },
+      };
+    }
+    return { ok: false, status: 404, text: async () => '' };
+  };
+}
+
+test('createManager：check 记下下载地址，下载完按 sha256 校验，被改过就中止', async () => {
+  const buf = Buffer.from('i-am-a-fake-installer');
+  const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'upd-mgr-'));
+  const settings = { 'update.feedUrl': 'https://github.com/o/r', 'update.channel': 'stable' };
+  const mk = (fetchImpl) => createManager({
+    current: '0.14.0',
+    platform: 'darwin',
+    getSetting: (k, d) => (k in settings ? settings[k] : d),
+    fetchImpl,
+    downloadDir: dir,
+    hooks: {},
+    log: () => {},
+  });
+  try {
+    const mgr = mk(fakeFileFetch(buf, `sha256:${sha256}`));
+    const st = await mgr.runCheck();
+    assert.strictEqual(st.phase, 'available');
+    assert.strictEqual(st.latest, '0.15.0');
+    assert.match(st.lastUrl, /\.dmg$/);
+    const done = await mgr.runDownload(st.lastUrl);
+    assert.strictEqual(done.phase, 'ready', done.message);
+    assert.ok(fs.existsSync(done.file));
+
+    const bad = mk(fakeFileFetch(buf, `sha256:${'c'.repeat(64)}`));
+    await bad.runCheck();
+    const err = await bad.runDownload('https://example.test/Stars-goofish-0.15.0-arm64.dmg');
+    assert.strictEqual(err.phase, 'error');
+    assert.match(err.message, /校验失败/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
