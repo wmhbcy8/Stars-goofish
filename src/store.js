@@ -152,10 +152,27 @@ function seedConfig() {
   }
 }
 
+/* 台账兼容两种写法：纯数组（本程序的写法）和 { accounts: [...] }（迁移/手改过的旧文件）。
+   以前这里直接把 JSON 塞进 accounts，遇到对象写法全库都炸：getAccount → accounts.find is not a function，
+   连带 chat:ensure / 镜像 / 自动回复一起失灵。 */
+function normalizeAccounts(raw) {
+  if (Array.isArray(raw)) return raw;
+  if (raw && Array.isArray(raw.accounts)) return raw.accounts;
+  if (raw && typeof raw === 'object') {
+    const list = Object.values(raw).filter((v) => v && typeof v === 'object' && v.id);
+    if (list.length) return list;
+  }
+  return null;
+}
+
 function init() {
   ensureDirs();
   seedConfig();
-  accounts = readJSON(ACCOUNTS_FILE, null) || defaultAccounts();
+  const rawAccounts = readJSON(ACCOUNTS_FILE, null);
+  accounts = normalizeAccounts(rawAccounts) || defaultAccounts();
+  if (rawAccounts && !Array.isArray(rawAccounts)) {
+    try { writeJSON(ACCOUNTS_FILE, accounts); } catch (e) {}   // 顺手把文件改回数组写法
+  }
   pricing = readJSON(PRICING_FILE, null) || defaultPricing();
   scripts = readJSON(SCRIPTS_FILE, null) || defaultScripts();
   inbox = readJSON(INBOX_FILE, []);
@@ -654,7 +671,7 @@ module.exports = {
   listPricing, savePricing, deletePricing, matchPricing, priceGuard,
   listPricingByItem, matchPricingByItem, importCatalogCsv,
   isQuoteStale, listCatalog, setStock, setQuoteRule,
-  init, listAccounts, getAccount, updateAccount, addAccount, deleteAccount,
+  init, normalizeAccounts, listAccounts, getAccount, updateAccount, addAccount, deleteAccount,
   listScripts, saveScript, deleteScript, matchScripts,
   addInbox, listInbox, patchInbox, reconcileInbox, markAllRead, clearInbox,
   getAIConfig, setAIConfig

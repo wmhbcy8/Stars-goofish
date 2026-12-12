@@ -84,6 +84,20 @@ test('macOS 走手动安装，Windows 走静默', () => {
   assert.match(mac.hint, /xattr -cr/); // 必须告诉用户 Gatekeeper 怎么处理
 });
 
+/* ─────────── 台账形状 ─────────── */
+
+test('账号台账两种写法都能认（纯数组 / {accounts:[]}）', () => {
+  const store = require('../src/store');
+  const one = { id: 'a1', nick: '小号' };
+  assert.deepEqual(store.normalizeAccounts([one]), [one]);
+  assert.deepEqual(store.normalizeAccounts({ accounts: [one] }), [one]);
+  assert.deepEqual(store.normalizeAccounts({ a1: one }), [one]); // 手改成的键值写法
+  assert.equal(store.normalizeAccounts(null), null);
+  assert.equal(store.normalizeAccounts({ foo: 1 }), null);
+  // 关键回归：以前直接把对象塞进去，getAccount 会抛 accounts.find is not a function
+  assert.equal(store.normalizeAccounts({ accounts: [one] }).find(x => x.id === 'a1').nick, '小号');
+});
+
 /* ─────────── 采集调度 ─────────── */
 
 function mkRotator(over = {}) {

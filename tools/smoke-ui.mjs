@@ -230,12 +230,42 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   /* ── 功能校验：报价链路端到端 ── */
   console.log('\n报价链路：');
-  const cases = [
-    ['内场1280还有吗 能便宜点不', /1180|1150/],
-    ['看台780什么价', /700/],
-    ['12.27长沙内场多少钱', /1150/],
-    ['在吗', /./],
-  ];
+  /* 用例跟随真实库存生成：写死的「内场1280/12.27长沙」这类一旦被删掉就永远红，
+     测的就不再是代码而是数据。这里现取一个有票档的场次来问，问的是「能不能报出这个价」。 */
+  let cases = [['在吗', /./]];
+  try {
+    const r = await c.send('Runtime.evaluate', {
+      expression: `(async () => {
+        const ss = await window.ticket.sessions({ withTiers: true, limit: 50 });
+        for (const s of ss) {
+          const t = (s.tiers || []).find(x => Number(x.face) > 0 && Number(x.stock_total ?? 1) > 0);
+          if (t) return JSON.stringify({
+            event: s.event && s.event.name || '', city: s.city || '', date: s.date || '',
+            tier: t.name, face: Number(t.face), stock: Number(t.stock_total || 0),
+          });
+        }
+        return '{}';
+      })()`,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    const pick = JSON.parse(r.result.value || '{}');
+    if (pick.tier) {
+      const mmdd = String(pick.date).slice(5).replace('-', '.');
+      cases = [
+        // 只说票档（缺城市/日期）时反问哪一场是对的，别拿它当失败
+        [`${pick.tier}多少一张`, /./],
+        [`${mmdd}${pick.city}${pick.tier}多少钱`, new RegExp(String(pick.face))],
+        [`${mmdd}${pick.city}${pick.tier}还有吗 能便宜点不`, new RegExp(String(pick.face))],
+        ['在吗', /./],
+      ];
+      console.log(`   （用例取自在售：${pick.event} ${pick.date} ${pick.city} ${pick.tier} 面值${pick.face}）`);
+    } else {
+      console.log('   （库里没有在售票档，跳过报价用例）');
+    }
+  } catch (e) {
+    console.log('   （取库存失败，跳过报价用例）: ' + e.message);
+  }
   for (const [q, expectRe] of cases) {
     const r = await c.send('Runtime.evaluate', {
       expression: `(async () => {

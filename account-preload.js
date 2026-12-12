@@ -253,16 +253,28 @@ async function openConversation(nick, hint) {
   if (!target && !tip) return false;
   const firstOf = (el) => (txt(el).split('\n')[0] || '').trim();
   const flat = (el) => txt(el).replace(/\s+/g, ' ');
+  // 有的昵称在 DOM / 中继里被转义过（&amp;yen; 之类），比对前先解码归一，不然永远匹配不上
+  const unent = (s) => String(s || '')
+    .replace(/&amp;/gi, '&').replace(/&yen;/gi, '¥').replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
+    .replace(/&nbsp;/gi, ' ');
+  const norm = (s) => unent(unent(String(s || '')).replace(/\s+/g, ' ')).trim();
+  const targetN = norm(target);
   // 昵称在窄窗口/懒加载行上可能压根没渲染出来，这时候用"最后一条消息"当指纹
   const byHint = () => (tip ? convItems().find(el => flat(el).includes(tip)) : null);
-  const find = () => convItems().find(el => firstOf(el) === target)
-    || convItems().find(el => firstOf(el).includes(target) || target.includes(firstOf(el)))
-    || convItems().find(el => flat(el).includes(target))
-    || byHint();
+  const find = () => {
+    const items = convItems();
+    const nameOf = (el) => norm(firstOf(el));
+    // 注意空名字：''.includes('') 恒为真，以前空行会"匹配"上任何一个目标
+    return items.find(el => nameOf(el) && nameOf(el) === targetN)
+      || items.find(el => { const v = nameOf(el); return !!v && (v.includes(targetN) || targetN.includes(v)); })
+      || items.find(el => !!targetN && norm(flat(el)).includes(targetN))
+      || byHint();
+  };
   const matched = () => {
-    const cur = paneNick();
+    const cur = norm(paneNick());
     if (!cur) return false;
-    if (cur === target || cur.includes(target) || target.includes(cur)) return true;
+    if (cur === targetN || cur.includes(targetN) || targetN.includes(cur)) return true;
     return !!tip && flat(rightPane() || document.body).includes(tip);
   };
 
@@ -341,21 +353,86 @@ function dirOf(el) {
   return 'unknown';
 }
 
+/**
+ * 消息列表是虚拟滚动：只有挂载出来的行才在 DOM 里，而且默认停在很早的位置。
+ * 这是"永远读不到最新消息"的主因——不滚到底，最新那几条根本没进 DOM。
+ */
+function paneScroller(pane, rows) {
+  let el = rows && rows.length ? rows[rows.length - 1] : pane;
+  while (el && el !== document.body && el !== document.documentElement) {
+    const cs = getComputedStyle(el);
+    if (/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 8) return el;
+    el = el.parentElement;
+  }
+  return null;
+}
+
+async function settleToBottom(sc) {
+  if (!sc) return;
+  // 注意：窗口被切走/隐藏时 requestAnimationFrame 可能一直不回调，
+  // 所以这里必须和定时器赛跑，否则整个读取会卡死。
+  const twoFrames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  for (let i = 0; i < 5; i++) {
+    const before = sc.scrollTop;
+    sc.scrollTop = sc.scrollHeight;
+    sc.dispatchEvent(new Event('scroll', { bubbles: true }));
+    await Promise.race([twoFrames(), sleep(90)]);
+    await sleep(140);
+    // 已经贴底且高度不再长（懒加载的新消息也挂完了）就收工
+    if (Math.abs(sc.scrollTop - before) < 2 && i >= 1) break;
+  }
+}
+
+/** DOM 顺序可能是新→旧（倒着渲染），按视觉位置确认一遍 */
+function visualOrder(rows) {
+  if (rows.length < 2) return rows;
+  const a = rows[0].getBoundingClientRect();
+  const b = rows[rows.length - 1].getBoundingClientRect();
+  if (b.top + 2 < a.top) return rows.slice().reverse();
+  return rows;
+}
+
+function messageRows() {
+  let rows = [...document.querySelectorAll('[class*="message-row"]')].filter(el => el.offsetParent !== null);
+  rows = rows.filter(el => !rows.some(other => other !== el && el.contains(other)));
+  return visualOrder(rows);
+}
+
+/* 「引用回复」块：气泡里会带一段被引用的原话（对方昵称 + 原话），class 含 reply-container。
+   不剥掉的话，我们自己那条「包出票」读出来会变成「旺旺葵 包票是什么意思 包出票」，
+   网页端显示成一段莫名其妙的话，AI 也会把这句客户原话当成我们说的。
+   这里临时 display:none 读一次 innerText 再还原：同一个任务里做完，不会闪。 */
+const QUOTE_SEL = '[class*="reply-container"], [class*="quote"], [class*="reference"], [class*="citation"]';
+const NOISE_LINE = /^(未读|已读|发送中|已发送|发送失败)$/;
+
+function rowLines(row) {
+  const quotes = [...row.querySelectorAll(QUOTE_SEL)].filter(q => q.offsetParent !== null);
+  const prev = quotes.map(q => q.style.display);
+  quotes.forEach(q => { q.style.display = 'none'; });
+  let raw = '';
+  try { raw = txt(row); } finally {
+    quotes.forEach((q, i) => { q.style.display = prev[i] || ''; });
+  }
+  return raw.split('\n').map(s => s.trim()).filter(Boolean).filter(t => !NOISE_LINE.test(t));
+}
+
 function readThread(limit = 12) {
   // 实测 goofish IM：每条消息是 .message-row--xxx，行内文本 = [发送方昵称, 消息内容(, 未读)]
   const pane = rightPane();
   const headerNick = pane ? (txt(pane).split('\n').map(s => s.trim()).filter(Boolean)[0] || '') : '';
-  let rows = [...document.querySelectorAll('[class*="message-row"]')].filter(el => el.offsetParent !== null);
-  rows = rows.filter(el => !rows.some(other => other !== el && el.contains(other)));
+  let rows = messageRows();
   if (rows.length) {
     // 用“消息文字所在节点”的横向位置判定买卖双方：右侧=卖家(自己)，左侧=买家。
     const paneRect = pane ? pane.getBoundingClientRect() : null;
     const paneMid = paneRect ? paneRect.left + paneRect.width / 2 : null;
+    // 比对前统一空白：气泡里多行文案的 textContent 带 \n、拼出来的是空格，不归一化就永远对不上，
+    // 这类多行报价消息就会退化成 dir=unknown。
+    const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
     const rectOfText = (row, text) => {
-      const want = String(text || '').trim();
+      const want = norm(text);
       if (!want) return null;
       const cands = [...row.querySelectorAll('*')]
-        .filter(x => x.offsetParent !== null && (x.innerText || '').trim() === want);
+        .filter(x => x.offsetParent !== null && norm(x.innerText) === want);
       if (!cands.length) return null;
       let best = null, depth = -1;
       for (const c of cands) {
@@ -365,26 +442,51 @@ function readThread(limit = 12) {
       }
       return best ? best.getBoundingClientRect() : null;
     };
-    return rows.slice(-limit).map((el, i) => {
-      const lines = txt(el).split('\n').map(s => s.trim()).filter(Boolean).filter(t => !/^(未读|已读)$/.test(t));
-      if (lines.length <= 1) return null; // 纯事件行（如“某某正在输入”），跳过
-      const label = lines[0];
-      const text = (lines.length > 1 ? lines.slice(1) : lines).join(' ').trim().slice(0, 300);
-      let dir = dirOf(el);
-      if (!dir || dir === 'unknown') {
-        const r = rectOfText(el, text);
-        if (r && r.width && paneMid !== null) {
-          const mid = r.left + r.width / 2;
-          dir = mid > paneMid ? 'seller' : 'buyer';
-        } else if (!label) {
-          dir = 'unknown';
-        } else if (headerNick && label === headerNick) {
-          dir = 'buyer';
-        } else {
-          dir = 'seller';
-        }
+    // 正文被拼成一段（多行、或昵称被去掉）时 innerText 对不上，退一步找最长的叶子节点当锚点
+    const leafRect = (row, text) => {
+      const want = norm(text);
+      if (!want) return null;
+      let best = null;
+      let bestLen = 0;
+      for (const n of row.querySelectorAll('*')) {
+        if (n.children.length || n.offsetParent === null) continue;
+        const t = norm(n.textContent);
+        if (!t || t.length > want.length || !want.includes(t)) continue;
+        if (t.length > bestLen) { bestLen = t.length; best = n; }
       }
-      return { i, dir, label, cls: String(el.className || '').slice(0, 60), text };
+      return best ? best.getBoundingClientRect() : null;
+    };
+    return rows.slice(-limit).map((el, i) => {
+      const cls = String(el.className || '');
+      const lines = rowLines(el);
+      if (!lines.length) return null;
+      const whole = lines.join(' ');
+      // 只滤掉确定是系统提示的行；以前 "行数<=1 就丢掉" 会连"同一人连发的第二条"一起丢，
+      // 而最新那条往往正是这种——于是永远看不见客户刚说的话。
+      if (/^(正在输入|以上是历史消息|以下为新消息)/.test(whole) || /撤回了一条消息|加入了我们|对方已读/.test(whole)) return null;
+      if (/\b(event|system|tip|notice|time|divider)\b/.test(cls)) return null;
+      // 第一行短、又不带句读的，才当成昵称标签；否则整段都是正文
+      let label = '';
+      let text = whole;
+      if (lines.length >= 2 && lines[0].length <= 20 && !/[，。！？；：,.;:!?]/.test(lines[0])) {
+        label = lines[0];
+        text = lines.slice(1).join(' ').trim();
+      }
+      text = text.slice(0, 300);
+      if (!text) return null;
+      // 气泡在窗口中线左边=买家、右边=自己。位置比 class 靠谱得多：
+      // goofish 改版后 class 里带 left/right 的包裹层经常套错，会把我们自己的话当成买家说的。
+      let dir = '';
+      const r = rectOfText(el, whole) || rectOfText(el, text) || leafRect(el, text) || leafRect(el, whole);
+      if (r && r.width && paneMid !== null) {
+        dir = r.left + r.width / 2 > paneMid ? 'seller' : 'buyer';
+      }
+      if (!dir) dir = dirOf(el);
+      if (!dir || dir === 'unknown') {
+        // 实在判断不出来就标 unknown：上层宁可退回老逻辑，也别把买卖双方搞反
+        dir = (label && headerNick && norm(label) === norm(headerNick)) ? 'buyer' : 'unknown';
+      }
+      return { i, dir, label, cls: cls.slice(0, 60), text };
     }).filter(Boolean);
   }
   const nodes = messageNodes();
@@ -399,6 +501,24 @@ function readThread(limit = 12) {
   if (!pane) return [];
   const lines = txt(pane).split('\n').map(s => s.trim()).filter(Boolean);
   return lines.slice(-limit).map((t, i) => ({ i, dir: 'unknown', text: t }));
+}
+
+/**
+ * 先滚到底再读：虚拟列表里最新的消息要滚出来才存在，
+ * 不这么做读到的永远是"很早以前那一屏"——网页端看不见新消息、AI 也一直在回旧话。
+ * followOnly=true（网页端轮询用）：只有本来就贴着底部才跟着滚，
+ * 免得你正在往上翻历史，手机端每 3 秒把你拽回最下面。
+ */
+async function readThreadAtBottom(limit = 12, opts = {}) {
+  try {
+    const pane = rightPane();
+    const sc = paneScroller(pane, messageRows());
+    if (sc) {
+      const nearBottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 160;
+      if (!opts.followOnly || nearBottom) await settleToBottom(sc);
+    }
+  } catch (e) {}
+  return readThread(limit);
 }
 
 /* ---------------- 发送 ---------------- */
@@ -491,7 +611,7 @@ async function sendText({ nick, message, key }) {
   const cleared = remain.length === 0;
   // 二次确认：最近消息里能读到这段文本（避免 React 受控组件“看起来清空其实没发送”）
   const probeText = message.replace(/\s+/g, ' ').slice(0, Math.min(10, message.length));
-  const seen = readThread(4).some(m => String(m.text || '').includes(probeText));
+  const seen = (await readThreadAtBottom(4)).some(m => String(m.text || '').includes(probeText));
   if (cleared || seen) {
     // 发送成功后清掉本地未读
     if (nick) {
@@ -499,7 +619,7 @@ async function sendText({ nick, message, key }) {
       if (st) { st.unread = 0; saveState(); }
     }
     snapshot();
-    return { ok: true, reason: 'ok', via: btn ? 'button' : 'enter', thread: readThread(6) };
+    return { ok: true, reason: 'ok', via: btn ? 'button' : 'enter', thread: await readThreadAtBottom(6) };
   }
   return { ok: false, reason: 'input_still_has_text', remain: remain.slice(0, 60) };
 }
@@ -691,7 +811,7 @@ ipcRenderer.on('ui:thread', async (_e, payload) => {
     if (peek) {
       const cur = paneNick();
       if (cur) {
-        thread = readThread(12);
+        thread = await readThreadAtBottom(12, { followOnly: true });
         try { item = headerItem(); } catch (e) {}
       }
       ipcRenderer.send('acc:thread', { accId: ACC_ID, reqId, nick: cur || '', opened: !!cur, thread, item, peek: true });
@@ -705,7 +825,7 @@ ipcRenderer.on('ui:thread', async (_e, payload) => {
       opened = await openConversation(nick, hint);
       await sleep(700);
       if (opened) {
-        thread = readThread(12);
+        thread = await readThreadAtBottom(12);
         try { item = headerItem(); } catch (e) {}
         // 商品卡比消息慢半拍才挂上，没读到就再等一手
         if (!item) { await sleep(450); try { item = headerItem(); } catch (e) {} }

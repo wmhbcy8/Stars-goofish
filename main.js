@@ -1115,9 +1115,11 @@ handle('mirror:input', (_e, p) => {
     wc.sendInputEvent({ type: 'mouseDown', x: px, y: py, button: 'left', clickCount: 1 });
     wc.sendInputEvent({ type: 'mouseUp', x: px, y: py, button: 'left', clickCount: 1 });
   } else if (kind === 'wheel') {
+    // Electron 这边的 deltaX/deltaY 和 DOM wheel 的方向是反的（实测：+120 会往上滚），
+    // 所以镜像过来的滚动量要取反，不然鼠标往下滚页面往上跑。
     wc.sendInputEvent({
       type: 'mouseWheel', x: px, y: py,
-      deltaX: Math.round(Number(p.dx) || 0), deltaY: Math.round(Number(p.dy) || 0),
+      deltaX: -Math.round(Number(p.dx) || 0), deltaY: -Math.round(Number(p.dy) || 0),
       canScroll: true,
     });
   } else if (kind === 'move') {
@@ -1477,18 +1479,24 @@ const relayClient = relay.create({
   log: m => console.log(m),
 });
 
-/** 从中继请求读会话历史（复用主界面同一套抓取逻辑） */
+/**
+ * 从中继请求读会话历史（复用主界面同一套抓取逻辑）
+ * 以前这里是 executeJavaScript 调 window.__deskReadThread —— 那个函数从来没被注入过，
+ * 所以网页端永远只能拿到 inbox 里那条过期预览，看着就像"读不到最新消息"。
+ */
 async function readThreadFromView(accountId, nick) {
   const v = views.get(accountId);
   if (!v || v.webContents.isDestroyed()) return [];
   try {
-    const r = await v.webContents.executeJavaScript(
-      `window.__deskReadThread ? window.__deskReadThread(${JSON.stringify(nick)}) : null`,
-      true
-    );
-    if (Array.isArray(r)) return r;
+    const r = await readThread(accountId, nick, { hint: nick });
+    if (r && r.ok && Array.isArray(r.thread) && r.thread.length) {
+      // thread 里是 { dir: 'buyer'|'seller', text }，中继/网页端两套字段都认（from 和 dir）
+      return r.thread
+        .filter(m => m && m.text)
+        .map(m => ({ from: m.dir === 'seller' ? 'me' : 'buyer', dir: m.dir === 'seller' ? 'seller' : 'buyer', text: m.text, ts: m.ts || 0 }));
+    }
   } catch (_) {}
-  // 退回 inbox 里存着的最后一条预览
+  // 真读不到再退回 inbox 里存着的最后一条预览
   const it = (store.listInbox() || []).find(x => x.nick === nick && x.accId === accountId);
   return it ? [{ from: 'buyer', text: it.preview || '' }] : [];
 }
@@ -1648,12 +1656,20 @@ async function runAuto(job) {
   if (!cur || cur.webContents.isDestroyed() || Date.now() - (AUTO.lastAt.get(key) || 0) < 45000) return;
 
   const th = await readThread(accId, nick);
-  const history = (th.thread || []).filter(t => t.text).slice(-6)
-    .map(t => ({ role: t.dir === 'buyer' ? 'buyer' : 'seller', text: t.text }));
-  const hasBuyer = history.some(h => h.role === 'buyer');
+  const rows = (th.thread || []).filter(t => t.text);
+  const last = rows[rows.length - 1] || null;
+  const history = rows.slice(-6).map(t => ({ role: t.dir === 'buyer' ? 'buyer' : 'seller', text: t.text }));
+
+  // 最新那条确定是自己说的 → 客户这边没有新消息，别接话。
+  // 以前这里用 hasBuyer 兜底，把过期预览当成买家说的话去回，于是就出现"永远在回旧消息"。
+  if (!th.ok || !last) return autoLog({ key, acc: accId, nick, skip: th.ok ? 'thread_empty' : 'thread_unavailable' });
+  if (last.dir === 'seller') return autoLog({ key, acc: accId, nick, skip: 'last_is_mine' });
+
+  // 方向判断不出来的（页面改版之类）就退回旧逻辑用预览，别让机器人干脆不说话
+  const buyerText = last.dir === 'buyer' ? last.text : preview;
 
   const result = await ai.suggest({
-    text: hasBuyer ? history.filter(h => h.role === 'buyer').slice(-1)[0].text : preview,
+    text: buyerText,
     buyerId: nick,
     history,
     ctx: {
@@ -1678,7 +1694,7 @@ async function runAuto(job) {
       await notifyHuman({
         kind: isHuman ? 'confirm' : 'confirm',
         title: isHuman ? `转人工：${nick}` : `待确认草稿：${nick}`,
-        body: `${preview}\n草稿：${result.reply || '—'}`,
+        body: `${buyerText}\n草稿：${result.reply || '—'}`,
         fields: [
           { k: '账号', v: acc.name || accId },
           { k: '场次', v: result.session ? result.session.label : '' },
@@ -1686,7 +1702,7 @@ async function runAuto(job) {
         convKey: key,
       });
     } catch (e) {}
-    return autoLog({ key, acc: accId, nick, buyer: preview, draft: result.reply, action: decision.action, reason: decision.reason });
+    return autoLog({ key, acc: accId, nick, buyer: buyerText, draft: result.reply, action: decision.action, reason: decision.reason });
   }
 
   const text = String(result.reply || '').trim();
@@ -1703,7 +1719,7 @@ async function runAuto(job) {
   try { memory.addSample(text, { acc: accId, nick, auto: true }); } catch (e) {}
 
   autoLog({
-    key, acc: accId, nick, buyer: preview, reply: text,
+    key, acc: accId, nick, buyer: buyerText, reply: text,
     intent: result.intent, conf: result.confidence, action: 'auto'
   });
 }
