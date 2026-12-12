@@ -51,7 +51,16 @@ build() { # $1 = 平台包名，$2 = better-sqlite3 预编译包名，剩下是 
   fetch "$pre"
   cp "$CACHE/$pre/build/Release/better_sqlite3.node" "$MOD"
   echo "→ 打包 $label"
-  "$NODE" ./node_modules/.bin/electron-builder --publish never "$@" 2>&1 | grep -E "building|packaging|artifactName|• packaging|error|Error" | tail -6 || true
+  local log rc=0
+  log="$(mktemp)"
+  "$NODE" ./node_modules/.bin/electron-builder --publish never "$@" >"$log" 2>&1 || rc=$?
+  grep -E "• (packaging|building)|error|Error" "$log" | tail -8 || true
+  if [ "$rc" -ne 0 ]; then
+    echo "打包失败（$label），最后 30 行："
+    tail -30 "$log"
+    rm -f "$log"; restore; return "$rc"
+  fi
+  rm -f "$log"
   restore
 }
 
@@ -66,6 +75,7 @@ done
 
 echo
 echo "== 产物 =="
-ls -lh release/*.dmg release/*.exe 2>/dev/null
+# 只打一个平台时另一边的通配符是空的，别让 set -e 在这里误判成失败
+{ ls -lh release/*.dmg release/*.exe 2>/dev/null || ls -lh release/ 2>/dev/null; } || true
 echo "== 校验 =="
-shasum -a 256 release/*.dmg release/*.exe 2>/dev/null
+shasum -a 256 release/*.dmg release/*.exe 2>/dev/null || true
