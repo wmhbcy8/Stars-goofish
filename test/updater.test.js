@@ -189,10 +189,9 @@ test('merge-latest：同一个 url 只留一条，喂空数据不炸', () => {
 
 test('checkGitHub：yml 抓不到时退回 API 的 sha256 digest', async () => {
   const sha = 'a'.repeat(64);
-  const rel = { ...RELEASE, assets: RELEASE.assets.map((a) => ({ ...a })) };
-  rel.assets[0].digest = `sha256:${sha}`;
+  const rel = { ...RELEASE, assets: RELEASE.assets.map((a) => ({ ...a, digest: `sha256:${sha}` })) };
   // 只挂 API 路由，yml 一律 404 —— 模拟 github.com 二级域名连不上
-  const r = await checkGitHub({ owner: 'o', repo: 'r', platform: 'darwin', current: '0.14.0', fetchImpl: fakeFetch({ '/releases/latest': rel }) });
+  const r = await checkGitHub({ owner: 'o', repo: 'r', platform: 'darwin', arch: 'arm64', current: '0.14.0', fetchImpl: fakeFetch({ '/releases/latest': rel }) });
   assert.strictEqual(r.ok, true);
   assert.strictEqual(r.sha512, '');
   assert.strictEqual(r.sha256, sha);

@@ -177,9 +177,9 @@ async function checkGitHub({ owner, repo, platform, current, channel = 'stable',
   };
 }
 
-async function check({ feedUrl, platform, current, channel = 'stable', fetchImpl = fetch }) {
+async function check({ feedUrl, platform, current, channel = 'stable', arch = process.arch, fetchImpl = fetch }) {
   const gh = githubTarget(feedUrl);
-  if (gh) return checkGitHub({ ...gh, platform, current, channel, fetchImpl });
+  if (gh) return checkGitHub({ ...gh, platform, current, channel, arch, fetchImpl });
 
   const base = String(feedUrl || '').replace(/\/+$/, '');
   if (!base) return { ok: false, reason: '未配置更新服务器地址' };
