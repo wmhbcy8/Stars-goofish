@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="theme-color" content="#14161b" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>票务台 · 手机端</title>
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<!-- 登录 -->
+<section class="login" id="login">
+  <div class="login-card">
+    <div class="mark">票</div>
+    <h1>票务台 · 手机端</h1>
+    <p>输入中继 token，仅本机保存</p>
+    <input id="token-in" type="password" placeholder="relay token" autocomplete="current-password" />
+    <button id="btn-login">进入</button>
+    <button id="btn-cancel" class="link">换个地址</button>
+    <small id="login-err"></small>
+  </div>
+</section>
+
+<!-- 主界面 -->
+<section class="app" id="app" hidden>
+  <header class="top">
+    <div class="top-l">
+      <strong id="top-title">待办</strong>
+      <span class="status" id="status"><i></i><em>连接中</em></span>
+    </div>
+    <button class="icon" id="btn-refresh" aria-label="刷新">
+      <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg>
+    </button>
+  </header>
+
+  <main id="main">
+    <div class="skeleton">载入中…</div>
+  </main>
+
+  <nav class="tabs">
+    <button class="tab on" data-view="todo">
+      <svg viewBox="0 0 24 24"><path d="M8 4h8v16l-4-3-4 3z"/></svg>
+      <span>待办</span><b class="dot" id="tab-todo-dot" hidden></b>
+    </button>
+    <button class="tab" data-view="inbox">
+      <svg viewBox="0 0 24 24"><path d="M4 5h16v12H8l-4 3V5z"/></svg>
+      <span>会话</span><b class="dot" id="tab-inbox-dot" hidden></b>
+    </button>
+    <button class="tab" data-view="me">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="3.2"/><path d="M5 20c0-3.6 3.1-5.5 7-5.5s7 1.9 7 5.5"/></svg>
+      <span>我的</span>
+    </button>
+  </nav>
+</section>
+
+<div class="sheet-mask" id="sheet-mask" hidden>
+  <div class="sheet" id="sheet"></div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>

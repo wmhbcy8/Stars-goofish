@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>闲鱼客服台</title>
+  <link rel="stylesheet" href="panel.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">闲鱼客服台 <span class="ver">v0.5.0</span></div>
+    <nav class="tabs">
+      <button class="tab active" data-tab="work">工作台</button>
+      <button class="tab" data-tab="accounts">账号矩阵</button>
+      <button class="tab" data-tab="inbox">收件箱 <em id="unreadTotal">0</em></button>
+      <button class="tab" data-tab="market">行情</button>
+      <button class="tab" data-tab="scripts">话术库</button>
+      <button class="tab" data-tab="pricing">价目表</button>
+      <button class="tab" data-tab="settings">设置</button>
+    </nav>
+    <div class="top-actions">
+      <button id="autoToggle" class="auto-chip">自动回复：关</button>
+      <button id="btnConsole" class="primary">运营台</button>
+      <button id="btnOpenAll" class="ghost">全部启动（错峰）</button>
+      <button id="btnRoot" class="ghost">打开数据目录</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- 工作台：左侧号列表，右侧当前号聊天窗口 -->
+    <section id="tab-work" class="panel active work-panel">
+      <aside class="acc-side">
+        <div class="acc-side-head">
+          <span class="head-title">账号</span>
+          <div class="head-tools">
+            <span id="workOnline" class="muted"></span>
+            <button id="sideLeftToggle" class="side-toggle" title="收起 / 展开账号列表">◀</button>
+          </div>
+        </div>
+        <div id="workList" class="acc-list"></div>
+      </aside>
+      <div id="chatArea" class="chat-area">
+        <div id="chatEmpty" class="chat-empty">
+          <div class="big">👈 左边选一个号</div>
+          <div class="muted">首次点开会弹出闲鱼登录页，家人扫码后即可收发消息。<br />右侧双击话术可直接填进输入框，确认后手动点发送。</div>
+        </div>
+      </div>
+      <aside id="qrPanel" class="qr-side">
+        <div class="qr-head">
+          <span class="head-title">快捷话术</span>
+          <div class="head-tools">
+            <button id="qrRefresh" class="qr-btn">刷新</button>
+            <button id="sideRightToggle" class="side-toggle" title="收起 / 展开话术栏">▶</button>
+          </div>
+        </div>
+        <div class="qr-search"><input id="qrSearch" placeholder="搜话术内容 / 关键词" /></div>
+        <div id="qrList" class="qr-list"><div class="qr-empty">选一个号后加载话术</div></div>
+      </aside>
+    </section>
+
+    <!-- 账号矩阵 -->
+    <section id="tab-accounts" class="panel">
+      <div class="hint">
+        每个账号一个独立 profile（cookie / localStorage / 缓存 / 下载目录全分离）。首次使用：点「打开」→ 家人扫码 → 在消息页点「采集调试」，把结果发回来校准。
+      </div>
+      <div class="table-wrap">
+        <table class="grid">
+          <thead>
+            <tr>
+              <th>账号</th><th>状态</th><th>未读</th><th>登录天数</th><th>实名主体</th><th>分组</th><th>代理</th><th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="accRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 收件箱 -->
+    <section id="tab-inbox" class="panel">
+      <div class="hint">按等待时间和未读排序。点「AI 建议」生成草稿，改完点「发送」即发到对应账号当前会话。</div>
+      <div class="inbox-bar">
+        <button id="inboxRefresh" class="ghost">刷新消息</button>
+        <button id="inboxMarkRead" class="ghost">全部标为已读</button>
+        <button id="inboxClear" class="ghost danger">清空收件箱</button>
+        <span id="inboxSummary" class="muted"></span>
+      </div>
+      <div id="inboxList" class="inbox"></div>
+    </section>
+
+
+    <!-- 行情 -->
+    <section id="tab-market" class="panel">
+      <div class="hint">用已登录账号去闲鱼搜索页采样：在售数量、价格、想要人数。热度分 = 40% 供需 + 30% 价格 + 15% 供给紧张 + 15% 新鲜度，越热越值得加推。</div>
+      <div class="market-bar">
+        <input id="mkInput" placeholder="关键词，如 扬州枣林湾音乐盛典" />
+        <button id="mkAdd" class="primary">加入监控</button>
+        <button id="mkScanAll" class="ghost">扫描全部</button>
+        <span id="mkStatus" class="muted"></span>
+      </div>
+      <div id="mkList" class="mk-list"></div>
+      <div id="mkDetail" class="mk-detail"><div class="muted pad">先选一个关键词，或点「扫描全部」采一次数据</div></div>
+    </section>
+
+    <!-- 话术库 -->
+    <section id="tab-scripts" class="panel">
+      <div class="hint">作用域优先级：单账号 &gt; 分组 &gt; 共享。关键词用「|」或逗号分隔；勾选「禁止自动」的话术只会进草稿。</div>
+      <div class="script-form">
+        <select id="sScope">
+          <option value="shared">共享库（所有号）</option>
+          <option value="group">分组库</option>
+          <option value="account">单账号库</option>
+        </select>
+        <input id="sGroup" placeholder="分组名，如 票务" />
+        <select id="sAccount"></select>
+        <input id="sKeywords" placeholder="关键词，用 | 或逗号分隔" />
+        <input id="sContent" placeholder="话术内容，支持 {昵称}{商品标题}{价格}" class="wide" />
+        <input id="sPriority" type="number" value="50" title="优先级" />
+        <label class="chk"><input id="sForbid" type="checkbox" /> 禁止自动</label>
+        <button id="sAdd" class="primary">新增</button>
+      </div>
+      <div class="table-wrap">
+        <table class="grid">
+          <thead><tr><th>作用域</th><th>归属</th><th>关键词</th><th>内容</th><th>优先级</th><th>自动</th><th></th></tr></thead>
+          <tbody id="scriptRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 价目表 -->
+    <section id="tab-pricing" class="panel">
+      <div class="hint">
+        这里显示的底价和 AI 客户听到的是同一个数（直接读运营台的票源库）。
+        新增演出/场次请去<b>运营台 → 票源</b>，按「场次 → 票档」录入；这里只改底价最快。
+      </div>
+      <div class="script-form">
+        <button id="pToCatalog" class="primary">去运营台录票源</button>
+      </div>
+      <div class="table-wrap">
+        <table class="grid">
+          <thead><tr><th>日期</th><th>演出</th><th>城市</th><th>票档</th><th>面值</th><th>底价（客户看到的价）</th><th>可售</th><th></th></tr></thead>
+          <tbody id="priceRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 设置 -->
+    <section id="tab-settings" class="panel">
+      <div class="card">
+        <h3>AI（OpenAI 兼容接口）</h3>
+        <div class="form-grid">
+          <label>启用 <input id="aiEnabled" type="checkbox" /></label>
+          <label>自动发送 <input id="aiAutoSend" type="checkbox" /></label>
+          <label>自动议价（守底价） <input id="aiAutoBargain" type="checkbox" /></label>
+          <label>Base URL <input id="aiBaseURL" placeholder="https://api.deepseek.com/v1" /></label>
+          <label>模型 <input id="aiModel" placeholder="deepseek-chat" /></label>
+          <label class="wide">API Key <input id="aiKey" type="password" placeholder="sk-..." /></label>
+          <label>最低置信度 <input id="aiMinConf" type="number" step="0.05" min="0" max="1" /></label>
+          <label class="wide">自动意图（逗号分隔）
+            <input id="aiIntents" placeholder="greeting,stock,how_to_buy,ship_time,spec" />
+          </label>
+        </div>
+        <div class="row">
+          <button id="aiSave" class="primary">保存</button>
+          <span id="aiStatus" class="muted"></span>
+        </div>
+      </div>
+      <div class="card">
+        <h3>我的说话风格（AI 学习用）</h3>
+        <p class="muted">你手动发的回复和 AI 自动发出去的回复都会存成样本；凑够几条后点学习，AI 会照着你的口气接客。</p>
+        <div class="row">
+          <span id="styleCount" class="muted">样本 0 条</span>
+          <button id="styleLearn" class="primary">学习我的风格</button>
+          <span id="styleStatus" class="muted"></span>
+        </div>
+        <pre id="styleProfile" class="muted" style="white-space:pre-wrap;margin-top:8px;font-size:12px"></pre>
+      </div>
+      <div class="card">
+        <h3>目录与备份</h3>
+        <div class="kv"><b>数据根目录</b><code id="rootPath"></code></div>
+        <div class="kv"><b>程序目录（勿动）</b><code id="codePath"></code></div>
+        <ul class="tips">
+          <li><code>config/accounts.json</code>：账号台账（实名主体、支付宝、代理、登录起始时间）</li>
+          <li><code>config/scripts.json</code>：话术库，可直接编辑或导入导出</li>
+          <li><code>app-data/Partitions/acc_001</code>：该账号的浏览器 profile，整目录拷走即可迁移</li>
+          <li><code>downloads/acc_001</code>：独立下载目录，不会串</li>
+        </ul>
+        <p class="muted">建议每天用 Time Machine 或 rsync 备份整个 <code>~/XianyuDesk</code>；profile 决定了登录态，丢了就要让家人重新扫码。</p>
+      </div>
+      <div class="card">
+        <h3>登录到期提醒</h3>
+        <p class="muted">台账会记录每个号登录态建立时间。登录约 7 天到期，面板在剩 1 天时标红；重扫时直接点「重扫」，profile 不重建，扫码即续期。</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- 调试弹层 -->
+  <div id="debugModal" class="modal">
+    <div class="modal-body">
+      <header>
+        <b>采集调试快照</b>
+        <button id="debugCopy" class="ghost">复制</button>
+        <button id="debugClose" class="ghost">关闭</button>
+      </header>
+      <pre id="debugJson"></pre>
+    </div>
+  </div>
+
+  <script src="panel.js"></script>
+</body>
+</html>

@@ -1,0 +1,87 @@
+{
+  "name": "xianyu-desk",
+  "version": "0.14.0",
+  "private": true,
+  "description": "闲鱼票务台（票源分层 / AI 报底价 / 大盘定价 / 多账号客服）",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --remote-debugging-port=9222",
+    "test": "ELECTRON_RUN_AS_NODE=1 electron --test test/catalog.test.js test/infra.test.js test/web.test.js",
+    "smoke": "node tools/smoke-ui.mjs",
+    "seed": "ELECTRON_RUN_AS_NODE=1 electron tools/seed-demo.js",
+    "import": "ELECTRON_RUN_AS_NODE=1 electron src/db/import-legacy.js",
+    "rebuild": "electron-rebuild -f -w better-sqlite3",
+    "relay": "node relay/server.js",
+    "dist": "./tools/build-release.sh",
+    "dist:mac": "./tools/build-release.sh mac-arm64",
+    "dist:mac-x64": "./tools/build-release.sh mac-x64",
+    "dist:win": "./tools/build-release.sh win-x64"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "^4.2.1",
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "productName": "闲鱼票务台",
+  "dependencies": {
+    "better-sqlite3": "^11.10.0",
+    "ws": "^8.23.2"
+  },
+  "build": {
+    "appId": "com.xianyu.desk",
+    "productName": "闲鱼票务台",
+    "files": [
+      "main.js",
+      "bridge.js",
+      "ui-preload.js",
+      "account-preload.js",
+      "ui/**",
+      "src/**",
+      "relay/client.js",
+      "assets/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "npmRebuild": false,
+    "publish": {
+      "provider": "generic",
+      "url": "https://cdn.example.com/xianyu"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.business",
+      "icon": "build/app-icon.icns",
+      "identity": null
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/app-icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

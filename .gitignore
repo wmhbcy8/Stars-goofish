@@ -1,0 +1,17 @@
+node_modules/
+dist/
+out/
+release/
+*.log
+.DS_Store
+
+# 本地数据 / 登录态，绝不能进仓库
+data/
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+
+# 界面预览截图里有真实账号和聊天记录，不随仓库发布
+docs/

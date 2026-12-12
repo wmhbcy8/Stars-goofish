@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>闲鱼资料库 · 价格口径</title>
+<style>
+  :root { --bd:#e5e7eb; --fg:#111827; --mut:#6b7280; --pri:#2563eb; --warn:#b45309; --bad:#b91c1c; --ok:#047857; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.5 -apple-system,"PingFang SC",Helvetica,Arial,sans-serif; color:var(--fg); background:#f8fafc; }
+  header { padding:14px 20px; background:#fff; border-bottom:1px solid var(--bd); display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+  h1 { font-size:16px; margin:0; }
+  .pill { font-size:12px; padding:2px 8px; border-radius:999px; border:1px solid var(--bd); color:var(--mut); }
+  .pill.on { color:var(--ok); border-color:#a7f3d0; background:#ecfdf5; }
+  .pill.off { color:var(--bad); border-color:#fecaca; background:#fef2f2; }
+  main { padding:16px 20px 60px; display:grid; gap:16px; grid-template-columns: 300px 1fr; align-items:start; }
+  .card { background:#fff; border:1px solid var(--bd); border-radius:10px; }
+  .card h2 { font-size:13px; margin:0; padding:10px 12px; border-bottom:1px solid var(--bd); color:var(--mut); font-weight:600; }
+  #list { max-height:70vh; overflow:auto; }
+  .item { padding:10px 12px; border-bottom:1px solid #f1f5f9; cursor:pointer; }
+  .item:hover { background:#f8fafc; }
+  .item.active { background:#eff6ff; }
+  .item .t { font-weight:600; }
+  .item .s { font-size:12px; color:var(--mut); }
+  .stale { color:var(--warn); }
+  table { width:100%; border-collapse:collapse; }
+  th, td { padding:8px 10px; border-bottom:1px solid #f1f5f9; text-align:left; font-size:13px; }
+  th { color:var(--mut); font-weight:600; background:#fbfdff; }
+  td input { width:90px; padding:4px 6px; border:1px solid var(--bd); border-radius:6px; font:inherit; }
+  td input.wide { width:160px; }
+  .bar { padding:10px 12px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; border-top:1px solid var(--bd); }
+  button { font:inherit; padding:6px 12px; border-radius:8px; border:1px solid var(--bd); background:#fff; cursor:pointer; }
+  button.pri { background:var(--pri); color:#fff; border-color:var(--pri); }
+  button.ghost { color:var(--mut); }
+  .hint { color:var(--mut); font-size:12px; }
+  .toast { position:fixed; right:20px; bottom:20px; background:#111827; color:#fff; padding:10px 14px; border-radius:8px; opacity:0; transition:.2s; }
+  .toast.show { opacity:1; }
+  .row { display:flex; gap:8px; align-items:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>闲鱼资料库 · 价格口径</h1>
+  <span id="autoPill" class="pill">自动发送：读取中…</span>
+  <span id="gateHint" class="pill off">价格口径：—</span>
+  <span class="pill" id="countPill">—</span>
+  <span style="flex:1"></span>
+  <span class="hint">改完点“保存并刷新口径”，AI 立刻按新价报</span>
+</header>
+
+<main>
+  <section class="card">
+    <h2>链接（商品）</h2>
+    <div id="list"></div>
+    <div class="bar">
+      <button class="ghost" onclick="reload()">刷新列表</button>
+      <button class="pri" onclick="toggleAuto()" id="autoBtn">切换自动发送</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 id="detailTitle">选一个链接</h2>
+    <div id="detail" style="padding:12px;color:var(--mut)">左侧点一个链接，就能改价格和库存。</div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const TOKEN = new URLSearchParams(location.search).get('token') || '';
+const API = (p, opt) => fetch(p + (p.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(TOKEN), Object.assign({
+  headers: { 'content-type': 'application/json', 'x-bridge-token': TOKEN }
+}, opt || {})).then(r => r.json());
+
+let current = null;
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+function ago(ts) {
+  if (!ts) return '从未更新';
+  const m = Math.round((Date.now() - ts) / 60000);
+  if (m < 1) return '刚刚';
+  if (m < 60) return m + ' 分钟前';
+  const h = Math.round(m / 60);
+  if (h < 24) return h + ' 小时前';
+  return Math.round(h / 24) + ' 天前';
+}
+
+async function reload() {
+  const r = await API('/catalog');
+  const rows = r.rows || [];
+  const byItem = new Map();
+  for (const p of rows) {
+    if (!p.itemId) continue;
+    if (!byItem.has(p.itemId)) byItem.set(p.itemId, { itemId: p.itemId, event: p.event, city: p.city, session: p.session, zones: 0, stock: 0, updatedAt: 0, stale: false });
+    const it = byItem.get(p.itemId);
+    it.zones++; it.stock += Number(p.stock) || 0;
+    it.updatedAt = Math.max(it.updatedAt, Number(p.updatedAt) || 0);
+  }
+  const staleIds = new Set(rows.filter(p => p.quoteGate === 'manual').map(p => p.itemId));
+  const list = [...byItem.values()];
+  document.getElementById('countPill').textContent = list.length + ' 个链接 / ' + rows.length + ' 个票档';
+  document.getElementById('list').innerHTML = list.map(it => `
+    <div class="item ${current === it.itemId ? 'active' : ''}" onclick="openItem('${it.itemId}')">
+      <div class="t">${escapeHtml(it.event || it.itemId)}</div>
+      <div class="s">${escapeHtml(it.city || '')} · ${it.zones} 档 · 库存 ${it.stock}</div>
+      <div class="s ${it.stale ? 'stale' : ''}">${it.stale ? '口径过期/已锁定 · ' : ''}${ago(it.updatedAt)}</div>
+    </div>`).join('') || '<div class="item">还没导入资料</div>';
+  const auto = await API('/auto');
+  const on = !!(auto && auto.autoSend);
+  const pill = document.getElementById('autoPill');
+  pill.textContent = '自动发送：' + (on ? '已开启' : '关闭（只出草稿）');
+  pill.className = 'pill ' + (on ? 'on' : 'off');
+  if (current) openItem(current);
+}
+
+async function openItem(itemId) {
+  current = itemId;
+  const r = await API('/catalog?itemId=' + encodeURIComponent(itemId));
+  const rows = r.rows || [];
+  const head = rows[0] || {};
+  const gate = rows.every(x => x.quoteGate === 'manual') ? '锁定为人工确认' : 'AI 可自动报价';
+  const staleCount = rows.filter(x => x.quoteGate === 'manual').length;
+  document.getElementById('gateHint').textContent = '价格口径：' + gate + ' · ' + ago(head.updatedAt);
+  document.getElementById('gateHint').className = 'pill ' + (staleCount ? 'off' : 'on');
+  document.getElementById('detailTitle').textContent = (head.event || itemId) + ' · ' + (head.session || '') + ' ' + (head.venue || '');
+  document.getElementById('detail').innerHTML = `
+    <table>
+      <thead><tr><th>票档</th><th>面值</th><th>成本</th><th>报价</th><th>底线</th><th>库存</th><th>口径</th></tr></thead>
+      <tbody>
+      ${rows.map(x => `
+        <tr data-id="${x.id}">
+          <td>${escapeHtml(x.zone || '')}</td>
+          <td>${x.face}</td>
+          <td>${x.cost}</td>
+          <td><input class="quote" type="number" value="${x.targetMax}"></td>
+          <td><input class="floor" type="number" value="${x.floor}"></td>
+          <td><input class="stock" type="number" value="${x.stock === null ? 0 : x.stock}"></td>
+          <td>
+            <select class="gate">
+              <option value="auto" ${x.quoteGate !== 'manual' ? 'selected' : ''}>自动</option>
+              <option value="manual" ${x.quoteGate === 'manual' ? 'selected' : ''}>人工确认</option>
+            </select>
+          </td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+    <div class="bar">
+      <button class="pri" onclick="save()">保存并刷新口径</button>
+      <span class="hint">口径：</span>
+      <button onclick="applyRule(0.6, 0.6, 20)">6折+20 / 底6折+15</button>
+      <button onclick="applyRule(0.65, 0.6, 15)">65折+15 / 底6折+15</button>
+      <button class="ghost" onclick="lockAll(true)">全部锁人工</button>
+      <button class="ghost" onclick="lockAll(false)">全部放开自动</button>
+    </div>
+    <div class="hint" style="padding:0 12px 12px">
+      说明：改完保存会把“最近确认时间”更新为现在，AI 才会继续自动报价；超过设定时长没确认，AI 会自动降级成“我确认下最新价”。
+    </div>`;
+}
+
+async function save() {
+  const rows = [...document.querySelectorAll('#detail tr[data-id]')].map(tr => ({
+    id: tr.dataset.id,
+    targetMax: Number(tr.querySelector('.quote').value),
+    targetMin: Number(tr.querySelector('.floor').value),
+    floor: Number(tr.querySelector('.floor').value),
+    stock: Number(tr.querySelector('.stock').value),
+    quoteGate: tr.querySelector('.gate').value
+  }));
+  const r = await API('/catalog', { method: 'POST', body: JSON.stringify({ rows }) });
+  toast('已保存 ' + (r.saved || 0) + ' 个票档，口径时间已刷新');
+  reload();
+}
+
+async function applyRule(quoteRate, floorRate, margin) {
+  if (!current) return;
+  const r = await API('/catalog/rule', {
+    method: 'POST',
+    body: JSON.stringify({ itemId: current, quoteRate, floorRate, margin, feeRate: 0.016 })
+  });
+  toast(r.ok ? '口径已应用：报价 ' + Math.round(quoteRate * 100) + '折+' + margin + '，底线 ' + Math.round(floorRate * 100) + '折+' + margin : ('失败：' + (r.error || '')));
+  openItem(current);
+  reload();
+}
+
+async function lockAll(lock) {
+  if (!current) return;
+  const rows = [...document.querySelectorAll('#detail tr[data-id]')].map(tr => ({
+    id: tr.dataset.id,
+    targetMax: Number(tr.querySelector('.quote').value),
+    floor: Number(tr.querySelector('.floor').value),
+    targetMin: Number(tr.querySelector('.floor').value),
+    stock: Number(tr.querySelector('.stock').value),
+    quoteGate: lock ? 'manual' : 'auto'
+  }));
+  await API('/catalog', { method: 'POST', body: JSON.stringify({ rows }) });
+  toast(lock ? '已全部锁定为人工确认' : '已全部放开自动报价');
+  openItem(current);
+}
+
+async function toggleAuto() {
+  const cur = await API('/auto');
+  const next = !(cur && cur.autoSend);
+  const r = await API('/auto', { method: 'POST', body: JSON.stringify({ autoSend: next }) });
+  toast(next ? '自动发送已开启（保守模式）' : '自动发送已关闭，只出草稿');
+  reload();
+}
+
+function escapeHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+reload();
+setInterval(reload, 30000);
+</script>
+</body>
+</html>

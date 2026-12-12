@@ -1,0 +1,19 @@
+{
+  "enabled": true,
+  "baseURL": "https://api.deepseek.com/v1",
+  "apiKey": "",
+  "model": "deepseek-chat",
+  "autoSendIntents": [
+    "greeting",
+    "stock",
+    "how_to_buy",
+    "ship_time",
+    "spec"
+  ],
+  "minConfidence": 0.55,
+  "autoSend": false,
+  "replyDelayMs": [
+    1500,
+    3000
+  ]
+}

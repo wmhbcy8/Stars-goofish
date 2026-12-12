@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+  <linearGradient id="plate" x1="0.12" y1="0" x2="0.88" y2="1">
+    <stop offset="0" stop-color="#22304e"/>
+    <stop offset="0.55" stop-color="#141b2c"/>
+    <stop offset="1" stop-color="#080a0f"/>
+  </linearGradient>
+  <radialGradient id="sheen" cx="0.5" cy="0" r="0.85">
+    <stop offset="0" stop-color="#ffffff" stop-opacity="0.16"/>
+    <stop offset="0.55" stop-color="#ffffff" stop-opacity="0.03"/>
+    <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="metal" x1="0.15" y1="0" x2="0.75" y2="1">
+    <stop offset="0" stop-color="#ffffff"/>
+    <stop offset="0.45" stop-color="#e8eef8"/>
+    <stop offset="1" stop-color="#9fabbe"/>
+  </linearGradient>
+  <linearGradient id="gold" x1="0.2" y1="0" x2="0.75" y2="1">
+    <stop offset="0" stop-color="#fff4d2"/>
+    <stop offset="0.45" stop-color="#ffcd77"/>
+    <stop offset="1" stop-color="#eb8a1f"/>
+  </linearGradient>
+  <filter id="starGlow" x="-80%" y="-80%" width="260%" height="260%">
+    <feGaussianBlur stdDeviation="24.7"/>
+  </filter>
+  <filter id="ringShadow" x="-40%" y="-40%" width="180%" height="180%">
+    <feGaussianBlur stdDeviation="41.2"/>
+  </filter>
+</defs>
+
+<rect x="100" y="100" width="824" height="824" rx="185.4" fill="url(#plate)"/>
+<rect x="100" y="100" width="824" height="824" rx="185.4" fill="url(#sheen)"/>
+<rect x="103.3" y="103.3" width="817.4" height="817.4"
+      rx="182.9" fill="none" stroke="#ffffff" stroke-opacity="0.07" stroke-width="3.3"/>
+
+<circle cx="347.2" cy="264.8" r="4.94" fill="#dfe8ff" opacity="0.5"/>
+<circle cx="297.8" cy="380.2" r="3.30" fill="#dfe8ff" opacity="0.38"/>
+<circle cx="693.3" cy="610.9" r="4.12" fill="#dfe8ff" opacity="0.32"/>
+<circle cx="610.9" cy="775.7" r="3.30" fill="#dfe8ff" opacity="0.3"/>
+
+<path d="M639.9,472.6A152.4,193.6 0 1 1 525.7,327.4" fill="none" stroke="#000000" stroke-opacity="0.45" stroke-width="67.6"
+      stroke-linecap="round" filter="url(#ringShadow)" transform="translate(0,9.9)"/>
+<path d="M639.9,472.6A152.4,193.6 0 1 1 525.7,327.4" fill="none" stroke="url(#metal)" stroke-width="67.6" stroke-linecap="round"/>
+
+<g filter="url(#starGlow)" opacity="0.55">
+  <path d="M601.35,314.76 C607.52,359.18 618.62,370.29 663.05,376.46 C618.62,382.63 607.52,393.73 601.35,438.16 C595.18,393.73 584.07,382.63 539.65,376.46 C584.07,370.29 595.18,359.18 601.35,314.76 Z" fill="#ffb347"/>
+</g>
+<path d="M601.35,317.13 C607.28,359.85 617.96,370.52 660.68,376.46 C617.96,382.39 607.28,393.07 601.35,435.79 C595.41,393.07 584.74,382.39 542.02,376.46 C584.74,370.52 595.41,359.85 601.35,317.13 Z" fill="url(#gold)"/>
+<path d="M631.01,403.15 C632.02,410.42 633.84,412.23 641.1,413.24 C633.84,414.25 632.02,416.06 631.01,423.33 C630,416.06 628.19,414.25 620.93,413.24 C628.19,412.23 630,410.42 631.01,403.15 Z" fill="#ffe9bb" opacity="0.9"/>
+<circle cx="527.2" cy="435.8" r="4.7" fill="#ffd88a" opacity="0.8"/>
+</svg>

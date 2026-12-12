@@ -1,0 +1,38 @@
+[
+  {
+    "id": "pr_001",
+    "event": "示例：星辰巡回演唱会",
+    "venue": "示例体育馆",
+    "date": "2027-04-18",
+    "face": 380,
+    "floor": 266,
+    "targetMin": 296,
+    "targetMax": 316,
+    "enabled": true,
+    "note": "演示数据：face 票面价，floor 底价，targetMin/Max 建议挂单价"
+  },
+  {
+    "id": "pr_002",
+    "event": "示例：星辰巡回演唱会",
+    "venue": "示例体育馆",
+    "date": "2027-04-18",
+    "face": 580,
+    "floor": 406,
+    "targetMin": 446,
+    "targetMax": 476,
+    "enabled": true,
+    "note": "演示数据"
+  },
+  {
+    "id": "pr_003",
+    "event": "示例：星辰巡回演唱会",
+    "venue": "示例体育馆",
+    "date": "2027-04-18",
+    "face": 780,
+    "floor": 546,
+    "targetMin": 596,
+    "targetMax": 636,
+    "enabled": true,
+    "note": "演示数据"
+  }
+]

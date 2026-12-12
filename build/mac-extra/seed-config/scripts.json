@@ -1,0 +1,158 @@
+[
+  {
+    "id": "sh_001",
+    "scope": "shared",
+    "group": null,
+    "accountId": null,
+    "title": "在吗",
+    "content": "在的，请问您看的是哪一件？",
+    "keywords": [
+      "在吗",
+      "在不在",
+      "在的",
+      "有人吗"
+    ],
+    "matchType": "keyword",
+    "priority": 90,
+    "enabled": true,
+    "forbidAuto": false,
+    "updatedAt": 1795450871041,
+    "usageCount": 0
+  },
+  {
+    "id": "sh_002",
+    "scope": "shared",
+    "group": null,
+    "accountId": null,
+    "title": "怎么拍",
+    "content": "亲，这边是{商品标题}，{价格}，现在可以直接拍。",
+    "keywords": [
+      "怎么拍",
+      "怎么买",
+      "怎么下单"
+    ],
+    "matchType": "keyword",
+    "priority": 80,
+    "enabled": true,
+    "forbidAuto": false,
+    "updatedAt": 1795450871041,
+    "usageCount": 0
+  },
+  {
+    "id": "sh_003",
+    "scope": "shared",
+    "group": null,
+    "accountId": null,
+    "title": "什么时候发",
+    "content": "付款后一般 24 小时内发出，节假日顺延一天。",
+    "keywords": [
+      "什么时候发",
+      "几天发货",
+      "发货时间",
+      "多久发货"
+    ],
+    "matchType": "keyword",
+    "priority": 85,
+    "enabled": true,
+    "forbidAuto": false,
+    "updatedAt": 1795450871041,
+    "usageCount": 0
+  },
+  {
+    "id": "sh_004",
+    "scope": "shared",
+    "group": null,
+    "accountId": null,
+    "title": "支持",
+    "content": "支持的，拍下后按平台流程走就行。",
+    "keywords": [
+      "支持",
+      "可以吗"
+    ],
+    "matchType": "keyword",
+    "priority": 60,
+    "enabled": true,
+    "forbidAuto": false,
+    "updatedAt": 1795450871041,
+    "usageCount": 0
+  },
+  {
+    "id": "sh_005",
+    "scope": "shared",
+    "group": null,
+    "accountId": null,
+    "title": "成色",
+    "content": "这边是实拍现货，成色和描述一致，介意细节可以再拍给您看。",
+    "keywords": [
+      "成色",
+      "实物",
+      "照片",
+      "细节"
+    ],
+    "matchType": "keyword",
+    "priority": 70,
+    "enabled": true,
+    "forbidAuto": false,
+    "updatedAt": 1795450871041,
+    "usageCount": 0
+  },
+  {
+    "id": "sh_006",
+    "scope": "shared",
+    "group": null,
+    "accountId": null,
+    "title": "便宜",
+    "content": "可以小刀，您出个价，合适就出。",
+    "keywords": [
+      "便宜",
+      "少点",
+      "优惠",
+      "刀"
+    ],
+    "matchType": "keyword",
+    "priority": 50,
+    "enabled": true,
+    "forbidAuto": true,
+    "updatedAt": 1795450871041,
+    "usageCount": 0
+  },
+  {
+    "id": "sh_007",
+    "scope": "shared",
+    "group": null,
+    "accountId": null,
+    "title": "最低",
+    "content": "不好意思，这个价已经是最低了，实在让不了。",
+    "keywords": [
+      "最低",
+      "不能少",
+      "底价"
+    ],
+    "matchType": "keyword",
+    "priority": 55,
+    "enabled": true,
+    "forbidAuto": true,
+    "updatedAt": 1795450871041,
+    "usageCount": 0
+  },
+  {
+    "id": "sh_008",
+    "scope": "shared",
+    "group": null,
+    "accountId": null,
+    "title": "售后",
+    "content": "收到货有问题随时找我，按平台售后流程处理。",
+    "keywords": [
+      "售后",
+      "坏了",
+      "退货",
+      "退款"
+    ],
+    "matchType": "keyword",
+    "priority": 65,
+    "enabled": true,
+    "forbidAuto": false,
+    "updatedAt": 1795450871041,
+    "usageCount": 0
+  }
+]
