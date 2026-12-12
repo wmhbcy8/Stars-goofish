@@ -1947,6 +1947,7 @@ async function renderSessions() {
         <h2>${esc(ev?.name || '')}<span class="sub">${sessions.length} 个场次</span></h2>
         <div style="display:flex;gap:7px">
           <button class="btn tiny" id="btn-edit-ev">编辑演出</button>
+          <button class="btn tiny danger" id="btn-del-ev">删演出</button>
           <button class="btn tiny primary" id="btn-new-ss">加场次</button>
         </div>
       </div>
@@ -1959,6 +1960,7 @@ async function renderSessions() {
               <span class="tag ${ss.status === 'on_sale' ? 'green' : ''} dot">${ss.status === 'on_sale' ? '在售' : ss.status}</span>
               <div style="margin-left:auto;display:flex;gap:6px">
                 <button class="btn tiny" data-editsess="${esc(ss.id)}">编辑</button>
+                <button class="btn tiny" data-delsess="${esc(ss.id)}">删</button>
                 <button class="btn tiny primary" data-addtier="${esc(ss.id)}">加票档</button>
               </div>
             </div>
@@ -2008,11 +2010,40 @@ async function renderSessions() {
   });
   $$('[data-deltier]').forEach(el => (el.onclick = async () => {
     if (!confirm('删除这个票档？挂单会一起删除。')) return;
-    await T.deleteTier(el.dataset.deltier);
+    const r = await T.deleteTier(el.dataset.deltier);
+    if (!r || r.ok === false) return toast((r && r.reason) || '删不掉', 'err');
     await T.events(); // 刷新缓存
     toast('已删除', 'ok');
     renderSessions();
   }));
+
+  // 删场次：场次下面的票档和挂单是级联删的，说清楚再删
+  $$('[data-delsess]').forEach(el => (el.onclick = async () => {
+    const ss = sessions.find(s => s.id === el.dataset.delsess);
+    const label = ss ? `${ss.city} · ${ss.date} ${ss.time || ''}` : '这个场次';
+    if (!confirm(`删除场次「${label}」？\n它下面的票档和挂单会一起删掉，不能恢复。`)) return;
+    const r = await T.deleteSession(el.dataset.delsess);
+    if (!r || r.ok === false) return toast((r && r.reason) || '删不掉', 'err');
+    await T.events();
+    toast(`已删除场次${r.listings ? `，连带 ${r.tiers} 个票档 / ${r.listings} 条挂单` : ''}`, 'ok');
+    renderSessions();
+  }));
+
+  // 删演出：整场连根拔，场次/票档/挂单都没了
+  const delEv = $('#btn-del-ev');
+  if (delEv) delEv.onclick = async () => {
+    if (!ev) return;
+    const tiers = sessions.reduce((n, s) => n + (s.tiers?.length || 0), 0);
+    const name = ev.name || '';
+    if (!confirm(`删除演出「${name}」？\n它的 ${sessions.length} 个场次、${tiers} 个票档会一起删掉，里面的挂单也没了，不能恢复。`)) return;
+    const r = await T.deleteEvent(ev.id);
+    if (!r || r.ok === false) return toast((r && r.reason) || '删不掉', 'err');
+    state.activeEventId = '';
+    state.activeSessionId = '';
+    await T.events();
+    await pageCatalog();
+    toast(`已删除「${r.name || name}」${r.listings ? `（含 ${r.sessions} 场 / ${r.tiers} 档 / ${r.listings} 条挂单）` : ''}`, 'ok');
+  };
 }
 
 /* ── 表单 ── */
@@ -2474,10 +2505,13 @@ async function pageMarket() {
         <span class="hint">建议按「艺人 + 城市 + 票档」拆成多个关键词，切片采样比翻页安全。</span></div>`, `
       <button class="btn" data-close>取消</button>
       <button class="btn primary" id="kw-save">添加</button>`);
-    $('#kw-save').onclick = () => {
+    $('#kw-save').onclick = async () => {
       const v = $('#kw').value.trim();
       if (!v) return;
-      state.marketKeyword = v;
+      // 关键词要落库：只记在内存里的话，采样前它就"消失"了，重启更是什么都不剩
+      const r = await T.marketKeywordAdd(v);
+      if (!r || !r.ok) return toast((r && r.reason) || '加不进去', 'err');
+      state.marketKeyword = r.keyword || v;
       closeModal();
       pageMarket().then(() => toast('关键词已加，点「立即采集」开始', 'ok'));
     };
@@ -2506,7 +2540,11 @@ async function pageMarket() {
               <div class="list-item ${k.keyword === state.marketKeyword ? 'active' : ''}" data-kw="${esc(k.keyword)}">
                 <div class="l1"><strong>${esc(k.keyword)}</strong>
                   <span style="font-size:10.5px;color:var(--text-3)">${k.samples} 次</span></div>
-                <div class="l2"><span>最近 ${timeAgo(k.last_ts)}</span><span>最多 ${k.max_count} 条</span></div>
+                <div class="l2">
+                  <span>${k.last_ts ? `最近 ${timeAgo(k.last_ts)}` : '还没采过'}</span>
+                  <span>最多 ${k.max_count || 0} 条</span>
+                  <span class="kw-del" data-kwdel="${esc(k.keyword)}" title="删掉这个关键词">删</span>
+                </div>
               </div>`).join('')}
           </div>` : emptyBox('还没有采集', '加一个关键词，比如「周杰伦 上海」。', '加关键词', 'kw-empty')}
         </div>
@@ -2532,6 +2570,25 @@ async function pageMarket() {
 
   $('#kw-empty')?.addEventListener('click', () => $('#btn-add-kw').click());
   $$('[data-kw]').forEach(el => el.onclick = () => { state.marketKeyword = el.dataset.kw; pageMarket(); });
+
+  // 同行在售的标题 → 系统浏览器打开原帖（渲染进程里直接 <a href> 会把整个窗口导航走）
+  $$('[data-open]').forEach(el => el.onclick = async () => {
+    const r = await T.openExternal(el.dataset.open);
+    if (!r || !r.ok) toast((r && r.reason) || '打不开这条链接', 'err');
+  });
+
+  // 删关键词：连它的历史采样一起删（不然采样表里还有，列表里那条又冒出来）
+  $$('[data-kwdel]').forEach(el => el.onclick = async (ev) => {
+    ev.stopPropagation();
+    const kw = el.dataset.kwdel;
+    const n = (state.marketKwList.find(k => k.keyword === kw) || {}).samples || 0;
+    if (!confirm(`删除关键词「${kw}」？\n它名下 ${n} 次采样记录也会一起清掉，删了不能恢复。`)) return;
+    const r = await T.marketKeywordDelete(kw, true);
+    if (!r || !r.ok) return toast((r && r.reason) || '删不掉', 'err');
+    if (state.marketKeyword === kw) state.marketKeyword = '';
+    toast(`已删除「${kw}」${r.samples ? `（连带 ${r.samples} 次采样）` : ''}`, 'ok');
+    pageMarket();
+  });
 }
 
 function marketDetailHtml(trend) {
@@ -2583,7 +2640,9 @@ function marketDetailHtml(trend) {
               <thead><tr><th>标题</th><th class="num">价格</th><th class="num">想要</th></tr></thead>
               <tbody>
                 ${(last.items || []).slice(0, 80).map(it => `<tr>
-                  <td style="max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.title || '')}</td>
+                  <td style="max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${it.id
+                    ? `<button class="lnk" data-open="https://www.goofish.com/item?id=${encodeURIComponent(it.id)}" title="在浏览器里打开这条宝贝">${esc(it.title || '')}</button>`
+                    : esc(it.title || '')}</td>
                   <td class="num price">${money(it.price)}</td>
                   <td class="num muted">${it.want || 0}</td>
                 </tr>`).join('') || '<tr><td colspan="3" class="muted" style="text-align:center;padding:20px">无数据</td></tr>'}

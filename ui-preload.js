@@ -99,8 +99,13 @@ contextBridge.exposeInMainWorld('ticket', {
 
   // 大盘
   marketKeywords: () => call('ticket:marketKeywords'),
+  marketKeywordAdd: keyword => call('ticket:marketKeywordAdd', { keyword }),
+  marketKeywordDelete: (keyword, purge = true) => call('ticket:marketKeywordDelete', { keyword, purge }),
   marketTrend: (keyword, days) => call('ticket:marketTrend', { keyword, days }),
   marketScan: keyword => call('ticket:marketScan', { keyword }),
+
+  // 外部链接（同行宝贝）用系统浏览器打开
+  openExternal: url => call('app:openExternal', url),
 
   // 大盘调度
   rotatorStatus: () => call('ticket:rotatorStatus'),

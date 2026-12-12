@@ -832,6 +832,20 @@ handle('scripts:forAccount', (_e, { accountId }) => {
 
 handle('app:openRoot', () => { shell.openPath(ROOT); return true; });
 
+/**
+ * 用系统浏览器打开外部链接（大盘里的同行宝贝链接走这里）。
+ * 只放行闲鱼/淘宝的域名，避免渲染进程被塞一个 file:// 或命令行式的地址。
+ */
+const OPEN_HOSTS = new Set(['www.goofish.com', 'goofish.com', 'h5.m.goofish.com', '2.taobao.com']);
+handle('app:openExternal', (_e, raw) => {
+  let u;
+  try { u = new URL(String(raw || '')); } catch (_) { return { ok: false, reason: '链接不对' }; }
+  if (u.protocol !== 'https:') return { ok: false, reason: '只允许 https 链接' };
+  if (!OPEN_HOSTS.has(u.hostname)) return { ok: false, reason: `不认识的站点：${u.hostname}` };
+  shell.openExternal(u.toString());
+  return { ok: true };
+});
+
 /* 主题：界面切换时顺手把原生那半也切了；存一份给下次启动用 */
 handle('ui:themeGet', () => ({ theme: themeName() }));
 handle('ui:themeSave', (_e, opt) => {
@@ -1782,6 +1796,9 @@ ipcMain.on('acc:log', (_e, data) => {
 
 /* ---------------- IPC：票务中台 ---------------- */
 
+// 渲染进程里有时候直接传 id 字符串，有时候传 { id }，统一成 id
+const idOf = (a) => (typeof a === 'string' ? a : (a && a.id) || '');
+
 const tcat = (fn) => async (_e, arg) => {
   try {
     return await fn(arg || {});
@@ -1795,18 +1812,18 @@ handle('ticket:pulse', tcat(async () => catalog.pulse()));
 
 handle('ticket:events', tcat(async () => catalog.listEvents({ withStats: true })));
 handle('ticket:eventSave', tcat(async (a) => { const r = catalog.saveEvent(a); catalog.invalidate(); return r; }));
-handle('ticket:eventDelete', tcat(async (a) => { const r = catalog.deleteEvent(a.id); catalog.invalidate(); return r; }));
+handle('ticket:eventDelete', tcat(async (a) => { const r = catalog.deleteEvent(idOf(a)); catalog.invalidate(); return r; }));
 
 handle('ticket:sessions', tcat(async (a) => catalog.listSessions(a)));
 handle('ticket:sessionSave', tcat(async (a) => { const r = catalog.saveSession(a); catalog.invalidate(); return r; }));
-handle('ticket:sessionDelete', tcat(async (a) => { const r = catalog.deleteSession(a.id); catalog.invalidate(); return r; }));
+handle('ticket:sessionDelete', tcat(async (a) => { const r = catalog.deleteSession(idOf(a)); catalog.invalidate(); return r; }));
 
 handle('ticket:tierSave', tcat(async (a) => { const r = catalog.saveTier(a); catalog.invalidate(); return r; }));
-handle('ticket:tierDelete', tcat(async (a) => { const r = catalog.deleteTier(a.id); catalog.invalidate(); return r; }));
+handle('ticket:tierDelete', tcat(async (a) => { const r = catalog.deleteTier(idOf(a)); catalog.invalidate(); return r; }));
 
 handle('ticket:listings', tcat(async (a) => catalog.listListings(a)));
 handle('ticket:listingSave', tcat(async (a) => catalog.saveListing(a)));
-handle('ticket:listingDelete', tcat(async (a) => catalog.deleteListing(a.id)));
+handle('ticket:listingDelete', tcat(async (a) => catalog.deleteListing(idOf(a))));
 
 handle('ticket:todo', tcat(async (a) => catalog.listTodo(a)));
 handle('ticket:todoClose', tcat(async (a) => catalog.closeTodo(a.id, a.status)));
@@ -1817,6 +1834,8 @@ handle('ticket:saleDelete', tcat(async (a) => catalog.deleteSale(a.id)));
 handle('ticket:saleSummary', tcat(async () => catalog.saleSummary()));
 
 handle('ticket:marketKeywords', tcat(async () => catalog.marketKeywords()));
+handle('ticket:marketKeywordAdd', tcat(async (a) => catalog.addMarketKeyword(a.keyword || a, { sessionId: a.sessionId || '' })));
+handle('ticket:marketKeywordDelete', tcat(async (a) => catalog.removeMarketKeyword(a.keyword || a, { purge: a.purge !== false })));
 handle('ticket:marketTrend', tcat(async (a) => catalog.marketTrend(a.keyword, { days: Number(a.days) || 14 })));
 
 handle('ticket:marketScan', tcat(async (a) => {

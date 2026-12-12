@@ -161,6 +161,49 @@ test('同场同号重复挂单能被发现（链接挂场次，不挂票档）',
 
 /* ─────────── 大盘 ─────────── */
 
+test('大盘关键词能加、能删，删了连采样一起清', () => {
+  const add = catalog.addMarketKeyword('  周杰伦 广州站  ');
+  assert.equal(add.ok, true);
+  assert.equal(add.keyword, '周杰伦 广州站', '两边空白要 trim');
+  let kws = catalog.marketKeywords();
+  const mine = kws.find(k => k.keyword === '周杰伦 广州站');
+  assert.ok(mine, '加完要出现在列表里（哪怕一次都没采过）');
+  assert.equal(mine.source, 'manual');
+  assert.equal(mine.samples, 0);
+
+  // 重复加不报错也不出两条
+  catalog.addMarketKeyword('周杰伦 广州站');
+  assert.equal(catalog.marketKeywords().filter(k => k.keyword === '周杰伦 广州站').length, 1);
+
+  // 采一次，删关键词要连采样一起清掉，否则它又会从采样里冒出来
+  catalog.saveMarketSample({ keyword: '周杰伦 广州站', items: [{ id: 'z1', price: 900, want: 1 }] });
+  let row = catalog.marketKeywords().find(k => k.keyword === '周杰伦 广州站');
+  assert.equal(row.samples, 1);
+  const del = catalog.removeMarketKeyword('周杰伦 广州站', { purge: true });
+  assert.equal(del.ok, true);
+  assert.equal(del.samples, 1);
+  assert.ok(!catalog.marketKeywords().some(k => k.keyword === '周杰伦 广州站'));
+  assert.equal(catalog.marketTrend('周杰伦 广州站').sampleCount, 0);
+
+  assert.equal(catalog.addMarketKeyword('   ').ok, false, '空关键词要拦住');
+});
+
+test('删演出能级联清掉场次/票档/挂单，并报出数量', () => {
+  const ev = catalog.saveEvent({ name: '要删掉的演出' });
+  const ss = catalog.saveSession({ event_id: ev.id, city: '北京', date: '2027-01-01' });
+  const tier = catalog.saveTier({ session_id: ss.id, name: '看台380', face: 380, price_low: 350 });
+  catalog.saveListing({ session_id: ss.id, tier_id: tier.id, account_id: 'acc1', title: '北京站 380', price: 520 });
+
+  const r = catalog.deleteEvent(ev.id);
+  assert.equal(r.ok, true);
+  assert.equal(r.sessions, 1);
+  assert.equal(r.tiers, 1);
+  assert.equal(r.listings, 1);
+  assert.ok(!catalog.listEvents({ withStats: true }).some(e => e.id === ev.id));
+  assert.equal(catalog.listSessions({ eventId: ev.id }).length, 0, '场次要跟着没');
+  assert.equal(catalog.deleteEvent(ev.id).ok, false, '再删一次要报不存在');
+});
+
 test('大盘采样剔除自己链接，并算分位', () => {
   const row = catalog.saveMarketSample({
     keyword: '周杰伦 上海',

@@ -147,6 +147,15 @@ CREATE TABLE IF NOT EXISTS market_sample (
 CREATE INDEX IF NOT EXISTS idx_market_kw ON market_sample(keyword, ts);
 CREATE INDEX IF NOT EXISTS idx_market_ts ON market_sample(ts);
 
+-- ── 大盘关键词（要采哪些词，人工维护） ────────────────
+-- 采样表里只有"已经采过的词"，没有采样就没法反推出想采什么，
+-- 所以关键词单独存一张表；删关键词时连同它的采样一起清掉。
+CREATE TABLE IF NOT EXISTS market_keyword (
+  keyword    TEXT PRIMARY KEY,
+  session_id TEXT DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+
 -- ── 素材变体（同一场多号发布，避免同款被判重复） ──────
 CREATE TABLE IF NOT EXISTS material (
   id         TEXT PRIMARY KEY,

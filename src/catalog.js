@@ -85,10 +85,20 @@ function listEvents({ withStats = false } = {}) {
   return rows.map(r => ({ ...r, aliases: parseArr(r.aliases), stat: m.get(r.id) || {} }));
 }
 
+/**
+ * 删演出。场次 → 票档 → 挂单是级联删的（schema 里 ON DELETE CASCADE），
+ * 所以先把要连坐的数量数出来，界面上好说清楚"连几场几档几条挂单一起没了"。
+ */
 function deleteEvent(id) {
+  const ev = db.db.prepare('SELECT id, name FROM event WHERE id=?').get(id);
+  if (!ev) return { ok: false, reason: '演出不存在' };
+  const stat = db.db.prepare(`
+    SELECT (SELECT COUNT(*) FROM session WHERE event_id=?) sessions,
+           (SELECT COUNT(*) FROM tier WHERE session_id IN (SELECT id FROM session WHERE event_id=?)) tiers,
+           (SELECT COUNT(*) FROM listing WHERE session_id IN (SELECT id FROM session WHERE event_id=?)) listings`).get(id, id, id);
   db.db.prepare('DELETE FROM event WHERE id=?').run(id);
   db.audit('event.delete', id);
-  return { ok: true };
+  return { ok: true, name: ev.name, ...stat };
 }
 
 function saveSession(input = {}) {
@@ -165,9 +175,14 @@ function listSessions({ eventId, keyword, withTiers = false, limit = 500 } = {})
 }
 
 function deleteSession(id) {
+  const ss = db.db.prepare('SELECT id, date, city FROM session WHERE id=?').get(id);
+  if (!ss) return { ok: false, reason: '场次不存在' };
+  const stat = db.db.prepare(`
+    SELECT (SELECT COUNT(*) FROM tier WHERE session_id=?) tiers,
+           (SELECT COUNT(*) FROM listing WHERE session_id=?) listings`).get(id, id);
   db.db.prepare('DELETE FROM session WHERE id=?').run(id);
   db.audit('session.delete', id);
-  return { ok: true };
+  return { ok: true, date: ss.date, city: ss.city, ...stat };
 }
 
 function tierRow(r) {
@@ -376,10 +391,55 @@ function marketTrend(keyword, { days = 14 } = {}) {
   };
 }
 
+/**
+ * 大盘关键词 = 人工维护的关键词表 + 已经采过的词
+ * 只靠采样反推的话，"刚加还没采过的词"会立刻消失，所以两者取并集。
+ * source: manual（人工加的）| sample（只在采样里出现过）
+ */
 function marketKeywords() {
-  return db.db.prepare(`
+  const sampled = db.db.prepare(`
     SELECT keyword, COUNT(*) samples, MAX(ts) last_ts, MAX(raw_count) max_count
-    FROM market_sample GROUP BY keyword ORDER BY last_ts DESC LIMIT 50`).all();
+    FROM market_sample GROUP BY keyword`).all();
+  const manual = db.db.prepare('SELECT keyword, created_at FROM market_keyword').all();
+  const map = new Map();
+  for (const s of sampled) map.set(s.keyword, { ...s, source: 'sample', created_at: 0 });
+  for (const m of manual) {
+    const cur = map.get(m.keyword);
+    map.set(m.keyword, cur
+      ? { ...cur, source: 'manual', created_at: m.created_at }
+      : { keyword: m.keyword, samples: 0, last_ts: 0, max_count: 0, source: 'manual', created_at: m.created_at });
+  }
+  return [...map.values()]
+    // 采过的按最近采样时间排；刚加还没采的按添加时间排，别让它沉到列表最底下
+    .sort((a, b) => (b.last_ts || b.created_at || 0) - (a.last_ts || a.created_at || 0) || String(a.keyword).localeCompare(String(b.keyword)))
+    .slice(0, 200);
+}
+
+/** 加一个关键词（已存在就当成重复加，不报错） */
+function addMarketKeyword(keyword, { sessionId = '' } = {}) {
+  const kw = String(keyword || '').trim();
+  if (!kw) return { ok: false, reason: '关键词不能为空' };
+  if (kw.length > 40) return { ok: false, reason: '关键词太长了' };
+  db.db.prepare('INSERT INTO market_keyword(keyword,session_id,created_at) VALUES(?,?,?) ON CONFLICT(keyword) DO NOTHING')
+    .run(kw, sessionId, now());
+  db.audit('market.keyword.add', kw);
+  return { ok: true, keyword: kw, keywords: marketKeywords() };
+}
+
+/**
+ * 删关键词。purge=true 时连它的采样一起删（默认），
+ * 这样那个词不会再出现在列表里；否则删完列表里还剩一条"SAMPLE"来源的。
+ */
+function removeMarketKeyword(keyword, { purge = true } = {}) {
+  const kw = String(keyword || '').trim();
+  if (!kw) return { ok: false, reason: '关键词为空' };
+  db.db.prepare('DELETE FROM market_keyword WHERE keyword=?').run(kw);
+  let samples = 0;
+  if (purge) {
+    samples = db.db.prepare('DELETE FROM market_sample WHERE keyword=?').run(kw).changes;
+  }
+  db.audit('market.keyword.delete', kw);
+  return { ok: true, keyword: kw, samples, keywords: marketKeywords() };
 }
 
 /* ══════════════════ 问价记忆 ══════════════════ */
@@ -618,7 +678,7 @@ module.exports = {
   // sale
   saveSale, listSales, deleteSale, saleSummary,
   // market
-  saveMarketSample, marketTrend, marketKeywords,
+  saveMarketSample, marketTrend, marketKeywords, addMarketKeyword, removeMarketKeyword,
   // memory
   rememberInquiry, getInquiry,
   // setting

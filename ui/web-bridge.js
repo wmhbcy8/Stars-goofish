@@ -178,8 +178,12 @@
     aiAuto: (on) => call('ai:auto', on),
 
     marketKeywords: () => call('ticket:marketKeywords'),
+    marketKeywordAdd: (keyword) => call('ticket:marketKeywordAdd', { keyword }),
+    marketKeywordDelete: (keyword, purge = true) => call('ticket:marketKeywordDelete', { keyword, purge }),
     marketTrend: (keyword, days) => call('ticket:marketTrend', { keyword, days }),
     marketScan: (keyword) => call('ticket:marketScan', { keyword }),
+
+    openExternal: (url) => call('app:openExternal', url),
 
     rotatorStatus: () => call('ticket:rotatorStatus'),
     rotatorToggle: (enabled) => call('ticket:rotatorToggle', { enabled }),
