@@ -81,7 +81,9 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": false,
       "runAfterFinish": true,
-      "deleteAppDataOnUninstall": false
-    }
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Stars-goofish-Setup-${version}.${ext}"
+    },
+    "artifactName": "Stars-goofish-${version}-${arch}.${ext}"
   }
 }

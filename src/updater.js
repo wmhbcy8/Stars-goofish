@@ -112,8 +112,8 @@ async function check({ feedUrl, platform, current, channel = 'stable', fetchImpl
 
 function fileNameFor(platform, version) {
   return platform === 'win32'
-    ? `闲鱼票务台-Setup-${version}.exe`
-    : `闲鱼票务台-${version}.dmg`;
+    ? `Stars-goofish-Setup-${version}.exe`
+    : `Stars-goofish-${version}-${process.arch === 'arm64' ? 'arm64' : 'x64'}.dmg`;
 }
 
 /* ── 下载 ─────────────────────────────────────────── */

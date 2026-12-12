@@ -96,6 +96,7 @@ jobs:
           path: |
             ${{ matrix.glob }}
             release/*.blockmap
+            release/latest*.yml
 
   release:
     needs: build
