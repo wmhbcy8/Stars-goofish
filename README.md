@@ -420,6 +420,26 @@ Windows 打 NSIS 静默升级；macOS 无签名只能提示 + 打开安装包，
 > 自动更新是按 `闲鱼票务台-Setup-<版本>.exe` 这个名字找包的，改名等于把老用户的升级链路切断。
 > 要彻底改名，得连更新仓库里的文件名、`publish.url` 一起换。
 
+## 在 GitHub 上出包
+
+`.github/workflows/build.yml` 三个平台并行打，不用本地开着三台机器：
+
+| job | 跑在哪 | 干什么 |
+| --- | --- | --- |
+| `test` | ubuntu-latest | `npm ci` → `npm run rebuild`（原生模块按 Electron ABI 编）→ `npm test` |
+| `build` | macos-14 / macos-13 / windows-latest | 分别跑 `./tools/build-release.sh mac-arm64 / mac-x64 / win-x64`，产物传 artifact |
+| `release` | ubuntu-latest | 推 `v*` tag 时把三个安装包挂到 GitHub Release |
+
+- 手动出包：仓库 **Actions → build → Run workflow**
+- 发版：改 `package.json` 的 `version`，`git tag v0.14.0 && git push origin v0.14.0`，Release 会自动带上
+  `.dmg` / `.exe` / `.blockmap`
+- CI 里把 `ELECTRON_MIRROR` 指回官方源（本地脚本默认走 npmmirror），并用 `actions/cache` 缓存
+  Electron 及其打包工具，第二次跑能省一半时间
+
+> 工作流文件带 `workflow` scope 才能推：如果 `git push` 报
+> `refusing to allow an OAuth App to create or update workflow`，用带 `workflow` 权限的 token 推，
+> 或者在网页上「Add file」把 YAML 贴进去。
+
 ## 打包
 
 ```bash
