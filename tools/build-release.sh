@@ -53,7 +53,9 @@ build() { # $1 = 平台包名，$2 = better-sqlite3 预编译包名，剩下是 
   echo "→ 打包 $label"
   local log rc=0
   log="$(mktemp)"
-  "$NODE" ./node_modules/.bin/electron-builder --publish never "$@" >"$log" 2>&1 || rc=$?
+  # 直接跑 cli.js：Windows 上 node_modules/.bin/electron-builder 是 bash 脚本，
+  # 用 node 去执行它会报 SyntaxError
+  "$NODE" ./node_modules/electron-builder/cli.js --publish never "$@" >"$log" 2>&1 || rc=$?
   grep -E "• (packaging|building)|error|Error" "$log" | tail -8 || true
   if [ "$rc" -ne 0 ]; then
     echo "打包失败（$label），最后 30 行："
