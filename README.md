@@ -4,6 +4,9 @@
 
 > 出票在大麦票夹、发货在手机人工完成。**本系统不碰凭证、不碰交付、不碰收款。**
 
+**下载安装包：** 到 [Releases](https://github.com/wmhbcy8/Stars-goofish/releases) 拿最新一版
+（Apple Silicon / Intel Mac / Windows 10+ 三个包，CI 自动打的）。
+
 ## 它解决什么
 
 | 痛点 | 做法 |
@@ -416,9 +419,10 @@ Windows 打 NSIS 静默升级；macOS 无签名只能提示 + 打开安装包，
 （16/24/32/48/64/128/256 全是 PNG 压缩条目）。脚本同时会打印砖块的包围盒和几个采样点颜色，
 改完形状能立刻确认没跑偏。
 
-> `package.json` 里的 `productName` 还是「闲鱼票务台」，安装包文件名也没动 ——
-> 自动更新是按 `闲鱼票务台-Setup-<版本>.exe` 这个名字找包的，改名等于把老用户的升级链路切断。
-> 要彻底改名，得连更新仓库里的文件名、`publish.url` 一起换。
+> `package.json` 里的 `productName` 还是「闲鱼票务台」（app 包名、Dock 里显示的名字），
+> 但**安装包文件名是 ASCII 的** `Stars-goofish-*`：GitHub Actions 的 artifact 在中文名上会掉字符，
+> Release 里的包会变成 `-0.14.0-arm64.dmg`，自动更新按文件名找包就找不到了。
+> `src/updater.js` 里的 `fileNameFor()` 跟着改成了同一套命名。
 
 ## 在 GitHub 上出包
 
@@ -455,9 +459,9 @@ npm run dist:mac-x64  # 只打 Intel 芯
 
 | 文件 | 给谁 |
 | --- | --- |
-| `闲鱼票务台-<版本>-arm64.dmg` | Apple Silicon（M1–M4） |
-| `闲鱼票务台-<版本>.dmg` | Intel Mac |
-| `闲鱼票务台 Setup <版本>.exe` | Windows 10/11 x64 |
+| `Stars-goofish-<版本>-arm64.dmg` | Apple Silicon（M1–M4） |
+| `Stars-goofish-<版本>-x64.dmg` | Intel Mac |
+| `Stars-goofish-Setup-<版本>.exe` | Windows 10/11 x64 |
 
 `latest.yml` / `latest-mac.yml` 是自动更新的元数据，扔到 `publish.url` 指的那个静态目录就能升级。
 
