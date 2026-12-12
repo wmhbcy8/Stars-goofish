@@ -1,6 +1,6 @@
 {
   "name": "xianyu-desk",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "private": true,
   "description": "闲鱼票务台（票源分层 / AI 报底价 / 大盘定价 / 多账号客服）",
   "main": "main.js",
