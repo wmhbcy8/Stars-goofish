@@ -427,7 +427,8 @@ Windows 打 NSIS 静默升级；macOS 无签名只能提示 + 打开安装包，
 | job | 跑在哪 | 干什么 |
 | --- | --- | --- |
 | `test` | ubuntu-latest | `npm ci` → `npm run rebuild`（原生模块按 Electron ABI 编）→ `npm test` |
-| `build` | macos-14 / macos-13 / windows-latest | 分别跑 `./tools/build-release.sh mac-arm64 / mac-x64 / win-x64`，产物传 artifact |
+| `build`-mac | macos-latest | 顺序跑 `./tools/build-release.sh mac-arm64` 和 `mac-x64`，出两个 dmg |
+| `build`-win | windows-latest | 跑 `./tools/build-release.sh win-x64`，出 Setup exe |
 | `release` | ubuntu-latest | 推 `v*` tag 时把三个安装包挂到 GitHub Release |
 
 - 手动出包：仓库 **Actions → build → Run workflow**
