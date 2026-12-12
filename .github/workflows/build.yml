@@ -79,8 +79,21 @@ jobs:
           for t in ${{ matrix.targets }}; do
             echo "::group::$t"
             ./tools/build-release.sh "$t"
+            # 每打一次都会重写一份 latest*.yml，先按目标平台存一份，最后合并成一份
+            mkdir -p "release/.yml-${{ matrix.name }}/$t"
+            cp release/latest*.yml "release/.yml-${{ matrix.name }}/$t/" 2>/dev/null || true
             echo "::endgroup::"
           done
+
+      - name: 合并 latest*.yml
+        shell: bash
+        run: |
+          node tools/merge-latest.cjs ${{ matrix.name }} release
+          if [ "${{ matrix.name }}" = mac ]; then
+            grep -q 'arm64' release/latest-mac.yml \
+              && grep -q 'x64' release/latest-mac.yml \
+              || { echo "::error::latest-mac.yml 里少了某一种芯片的 dmg"; exit 1; }
+          fi
 
       - name: 确认产物在
         shell: bash

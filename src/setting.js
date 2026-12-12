@@ -82,7 +82,7 @@ const DEFAULTS = {
   'todo.notifyWecom': '',
 
   // ── 更新 ────────────────────────────────────────────
-  'update.feedUrl': '',          // 静态服务器根地址，例如 https://cdn.xxx.com/xianyu
+  'update.feedUrl': 'https://github.com/wmhbcy8/Stars-goofish', // 仓库地址 → 读它的 Releases；也可以填静态服务器根地址
   'update.channel': 'stable',    // stable | beta
   'update.autoCheck': true,
   'update.autoDownload': false,

@@ -1945,10 +1945,16 @@ const marketRotator = marketRotatorMod.create({
 });
 
 /* ---------------- 更新管理 ---------------- */
+// 老版本的库里可能存过空的更新地址，这里统一兜底到 GitHub 仓库
+const UPDATE_FEED = 'https://github.com/wmhbcy8/Stars-goofish';
 const updaterMgr = updater.createManager({
   current: app.getVersion(),
   platform: process.platform,
-  getSetting: (k, d) => setting.get(k, d),
+  getSetting: (k, d) => {
+    const v = setting.get(k, d);
+    if (k === 'update.feedUrl') return v || UPDATE_FEED;
+    return v;
+  },
   downloadDir: path.join(os.tmpdir(), 'xianyu-desk-update'),
   hooks: {
     spawn: (...a) => require('child_process').spawn(...a),
@@ -2081,7 +2087,7 @@ app.whenReady().then(() => {
   }
 
   /* 更新检查：启动 20 秒后静默查一次 */
-  if (setting.get('update.autoCheck', true) && setting.get('update.feedUrl', '')) {
+  if (setting.get('update.autoCheck', true) && (setting.get('update.feedUrl', '') || UPDATE_FEED)) {
     setTimeout(() => {
       updaterMgr.runCheck().then(st => {
         if (st.phase === 'available') {

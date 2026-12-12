@@ -7,7 +7,7 @@
   "scripts": {
     "start": "electron .",
     "dev": "electron . --remote-debugging-port=9222",
-    "test": "ELECTRON_RUN_AS_NODE=1 electron --test test/catalog.test.js test/infra.test.js test/web.test.js",
+    "test": "ELECTRON_RUN_AS_NODE=1 electron --test test/catalog.test.js test/infra.test.js test/updater.test.js test/web.test.js",
     "smoke": "node tools/smoke-ui.mjs",
     "seed": "ELECTRON_RUN_AS_NODE=1 electron tools/seed-demo.js",
     "import": "ELECTRON_RUN_AS_NODE=1 electron src/db/import-legacy.js",

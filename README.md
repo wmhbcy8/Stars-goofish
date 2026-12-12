@@ -353,7 +353,7 @@ tools/smoke-update.mjs  更新端到端（本地模拟 CDN，含 sha512 校验�
 ## 测试
 
 ```bash
-npm test      # 37 条：识别 / 报价 / 越界 / 红线 / 挂单冲突 / 大盘 / 更新 / 调度 / 推送 / 网页版 / 调用契约
+npm test      # 47 条：识别 / 报价 / 越界 / 红线 / 挂单冲突 / 大盘 / 更新(含 GitHub 模式) / 调度 / 推送 / 网页版 / 调用契约
 npm run smoke # 需先 npm run dev 另开一个窗口
 ```
 
@@ -381,9 +381,11 @@ AI 命中就优先用你的说法，比自己编的稳。带「命中测试」�
 每片只抓首屏，不翻页。受四条约束：每小时片数上限、±40% 随机间隔、指定时段、关键词轮转。
 页面能看到每个词的切片进度、今日片数、上次条数和中位价。
 
-**③ 自动更新**（「系统」页）— 填静态服务器地址，目录下放 `latest.json`。
+**③ 自动更新**（「系统」页）— 默认读本仓库的 Releases（`https://github.com/wmhbcy8/Stars-goofish`），
+发版就是 `git tag v0.15.0 && git push origin v0.15.0`，客户端下次启动自己在「系统」页报「有新版」。
 Windows 打 NSIS 静默升级；macOS 无签名只能提示 + 打开安装包，覆盖后若报损坏执行
-`xattr -cr /Applications/闲鱼票务台.app`。`minVersion` 可以逼低版本升级，防止老版本写坏新字段。
+`xattr -cr /Applications/闲鱼票务台.app`。想自己架服务器也行：更新来源填静态目录根地址，
+目录下放 `latest.json`（写法见 `src/updater.js` 的 `normalizeManifest`）。
 
 **④ 手机中继**（「系统」页 → 手机中继）— 桌面**主动出站**连云端，不开端口、不买穿透。
 手机浏览器打开中继地址 → 输 token → 添加到主屏幕。待办、会话、AI 草稿、发送全在手边。
@@ -463,7 +465,38 @@ npm run dist:mac-x64  # 只打 Intel 芯
 | `Stars-goofish-<版本>-x64.dmg` | Intel Mac |
 | `Stars-goofish-Setup-<版本>.exe` | Windows 10/11 x64 |
 
-`latest.yml` / `latest-mac.yml` 是自动更新的元数据，扔到 `publish.url` 指的那个静态目录就能升级。
+`latest.yml` / `latest-mac.yml` 是自动更新的元数据，CI 会跟着安装包一起传进 Release，
+客户端就是拿这两份文件配 dmg/exe 的 sha512。
+
+### 自动更新：直接读 Releases
+
+「系统」页的**更新来源**填仓库地址就行（默认已经填好）：
+
+```
+https://github.com/wmhbcy8/Stars-goofish
+```
+
+`src/updater.js` 认三种写法：上面这种网址、`github:owner/repo`、`gh:owner/repo`。
+认到 GitHub 就走 `checkGitHub()`：先打 `api.github.com`（stable 取 `releases/latest`，
+beta 取最近 10 个取最新），按当前平台挑包（win 找 `.exe`，mac 按 `process.arch` 找
+`arm64.dmg` / `x64.dmg`），再去 Release 的 `latest-mac.yml` / `latest.yml` 里抠 `sha512` 和
+`size` 做校验——所以**包和 yml 必须一起挂在 Release 上**，两边对不上就退化成不校验。
+
+发版流程：
+
+```bash
+npm version patch          # 或手改 package.json 的 version
+git push origin main
+git tag v0.15.0 && git push origin v0.15.0
+```
+
+推 tag 触发 `release` job，三个安装包 + `*.blockmap` + `latest*.yml` 一起挂到 Release。
+**不推 tag 只跑 workflow_dispatch 的话只出 artifact，不发版**，客户端看不到。
+
+> mac 的 arm64 和 x64 是一前一后在同一台机器上打的，两次都会写 `latest-mac.yml`，
+> 后一次会把前一次的盖掉（Release 里只剩一种芯的 dmg，另一种芯取不到 sha512）。
+> 所以打包脚本每打一个目标就把 yml 快照到 `release/.yml-mac/<target>/`，
+> 最后 `tools/merge-latest.cjs` 合成一份，CI 会断言 arm64 和 x64 都在里面。
 
 ### 为什么打包要换来换去那份 `.node`
 

@@ -3168,9 +3168,9 @@ function updateCardHtml(s) {
           覆盖后若提示损坏，执行 <code>xattr -cr /Applications/闲鱼票务台.app</code>。</div>
         </div>
         <div class="row">
-          <div class="field" style="flex:2"><label>更新服务器（静态目录根地址）</label>
-            <input class="input" id="up-feed" value="${esc(s['update.feedUrl'] || '')}" placeholder="https://cdn.example.com/xianyu" />
-            <span class="hint">目录下放 latest.json，结构见 relay/README.md。</span></div>
+          <div class="field" style="flex:2"><label>更新来源</label>
+            <input class="input" id="up-feed" value="${esc(s['update.feedUrl'] || '')}" placeholder="https://github.com/用户名/仓库名" />
+            <span class="hint">填 GitHub 仓库地址就直接读它的 Releases（推荐）；也可填静态目录根地址，下面放 latest.json。</span></div>
           <div class="field" style="max-width:150px"><label>通道</label>
             <select class="select" id="up-channel">
               ${[['stable', '稳定版'], ['beta', '测试版']].map(([v, l]) =>

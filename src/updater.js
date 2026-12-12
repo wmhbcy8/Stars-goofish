@@ -65,7 +65,116 @@ function normalizeManifest(raw) {
  * @param {string} [p.channel] stable | beta
  * @param {function} [p.fetchImpl]
  */
+/* ─────────── GitHub Releases 形态的更新源 ───────────
+ * feedUrl 填仓库地址（https://github.com/<owner>/<repo> 或 github:<owner>/<repo>）
+ * 就直接读这个仓库的 Releases，不用自己再找个地方放 latest.json。
+ */
+
+function githubTarget(feedUrl) {
+  const s = String(feedUrl || '').trim().replace(/\/+$/, '');
+  const full = s.match(/^https?:\/\/(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+)$/i);
+  if (full) return { owner: full[1], repo: full[2].replace(/\.git$/i, '') };
+  const short = s.match(/^(?:github:|gh:)([\w.-]+)\/([\w.-]+)$/i);
+  if (short) return { owner: short[1], repo: short[2] };
+  return null;
+}
+
+function pickAsset(assets, platform, arch = process.arch) {
+  const usable = (assets || []).filter((a) => a && a.name && a.browser_download_url && !/\.blockmap$/i.test(a.name));
+  if (platform === 'win32') return usable.find((a) => /\.exe$/i.test(a.name)) || null;
+  const dmgs = usable.filter((a) => /\.dmg$/i.test(a.name));
+  const want = arch === 'arm64' ? 'arm64' : 'x64';
+  return dmgs.find((a) => new RegExp(`[-_]${want}\\.dmg$`, 'i').test(a.name)) || dmgs[0] || null;
+}
+
+/** 从 electron-builder 的 latest.yml / latest-mac.yml 里取某个文件的 sha512 和大小 */
+function ymlFile(text, fileName) {
+  const lines = String(text || '').split(/\r?\n/);
+  let inFiles = false;
+  let cur = null;
+  let hit = null;
+  for (const line of lines) {
+    if (/^files:\s*$/.test(line)) { inFiles = true; continue; }
+    if (inFiles && /^\S/.test(line)) { inFiles = false; }
+    if (!inFiles) continue;
+    const url = line.match(/^\s*-\s*url:\s*(.+?)\s*$/);
+    if (url) { cur = { url: url[1].replace(/^['"]|['"]$/g, '') }; continue; }
+    if (!cur) continue;
+    const sha = line.match(/^\s*sha512:\s*(\S+)/);
+    if (sha) cur.sha512 = sha[1];
+    const size = line.match(/^\s*size:\s*(\d+)/);
+    if (size) cur.size = Number(size[1]);
+    if (cur.url === fileName) hit = cur;
+  }
+  return hit;
+}
+
+async function checkGitHub({ owner, repo, platform, current, channel = 'stable', arch = process.arch, fetchImpl = fetch }) {
+  const repoUrl = `https://github.com/${owner}/${repo}`;
+  const api = channel === 'beta'
+    ? `https://api.github.com/repos/${owner}/${repo}/releases?per_page=10`
+    : `https://api.github.com/repos/${owner}/${repo}/releases/latest`;
+
+  let rel;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    const res = await fetchImpl(api, {
+      signal: ctrl.signal,
+      headers: { accept: 'application/vnd.github+json', 'cache-control': 'no-cache' },
+    }).finally(() => clearTimeout(timer));
+    if (!res.ok) {
+      return { ok: false, reason: res.status === 404 ? '仓库还没发布过版本' : `GitHub API → HTTP ${res.status}` };
+    }
+    const body = await res.json();
+    rel = Array.isArray(body) ? body.find((r) => r && !r.draft) : body;
+  } catch (e) {
+    return { ok: false, reason: `GitHub API → ${e.message}` };
+  }
+  if (!rel) return { ok: false, reason: '还没有正式版本' };
+
+  const version = String(rel.tag_name || rel.name || '').replace(/^v/i, '');
+  if (!parseVer(version)) return { ok: false, reason: `看不懂的版本号：${version}` };
+
+  const asset = pickAsset(rel.assets, platform, arch);
+  if (!asset) {
+    const who = platform === 'win32' ? 'Windows' : arch === 'arm64' ? 'Apple Silicon' : 'Intel Mac';
+    return { ok: false, reason: `v${version} 里没有 ${who} 的安装包` };
+  }
+
+  // sha512 不在 API 里，去 release 附带的 latest.yml / latest-mac.yml 拿
+  let sha512 = '';
+  let size = asset.size || 0;
+  try {
+    const yml = platform === 'win32' ? 'latest.yml' : 'latest-mac.yml';
+    const yr = await fetchImpl(`${repoUrl}/releases/latest/download/${yml}`, { headers: { 'cache-control': 'no-cache' } });
+    if (yr.ok) {
+      const hit = ymlFile(await yr.text(), asset.name);
+      if (hit) { sha512 = hit.sha512 || ''; if (hit.size) size = hit.size; }
+    }
+  } catch (_) { /* 拿不到就不校验，下载照样能走 */ }
+
+  const hasUpdate = compareVer(version, current) > 0;
+  return {
+    ok: true,
+    current,
+    latest: version,
+    hasUpdate,
+    forced: false,
+    notes: String(rel.body || ''),
+    url: asset.browser_download_url,
+    sha512,
+    size,
+    pubDate: String(rel.published_at || ''),
+    source: api,
+    reason: hasUpdate ? '' : '已是最新版本',
+  };
+}
+
 async function check({ feedUrl, platform, current, channel = 'stable', fetchImpl = fetch }) {
+  const gh = githubTarget(feedUrl);
+  if (gh) return checkGitHub({ ...gh, platform, current, channel, fetchImpl });
+
   const base = String(feedUrl || '').replace(/\/+$/, '');
   if (!base) return { ok: false, reason: '未配置更新服务器地址' };
 
@@ -266,4 +375,4 @@ function createManager({ current, platform, getSetting, downloadDir, hooks = {},
   return { state: () => st, runCheck, runDownload, runApply };
 }
 
-module.exports = { compareVer, parseVer, normalizeManifest, check, download, verify, apply, createManager, fileNameFor };
+module.exports = { compareVer, parseVer, normalizeManifest, check, checkGitHub, githubTarget, pickAsset, ymlFile, download, verify, apply, createManager, fileNameFor };
